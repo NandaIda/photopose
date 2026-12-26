@@ -9,6 +9,7 @@ import { prepare } from './sim.js';
 const { sin, cos, sqrt, min, max, abs, floor, exp, pow, PI, hypot } = Math, DEG = PI / 180, TAU = 2 * PI;
 const US = 1024;                              // side of the under-hair picture
 const HC = [0, 1.61, .02];                     // centre of the angles used on the scalp: a = turn from the front, b = angle down from the top
+const BEHIND = [.008, .018, .03, .045, .065, .09, .12]; // metres behind a falling hair where it looks for shoulders and back
 const ZB = .045;                               // axis of the angles used on the beard
 
 // Hairline: angle from the top of the head for every turn from the front (degrees). Low and round, ordinary, receding.
@@ -77,7 +78,7 @@ export class Groomer {
   }
   /** Height of neck, shoulders and clothes under any place: tells falling hair early that it has to go round the shoulder. */
   _ground() {
-    const S = this.sdfBody; if (this.gnd?.S === S) return this.gnd.at; const [X, Y, Z] = S.n, H = new Float32Array(X * Z); for (let k = 0; k < Z; k++) for (let i = 0; i < X; i++) { let j = Y - 1; while (j > 0 && S.d[i + X * (j + Y * k)] > .002) j--; H[i + X * k] = S.lo[1] + j * S.h; }
+    const S = this.sdfBody; if (this.gnd?.S === S) return this.gnd.at; const [X, Y, Z] = S.n, H = new Float32Array(X * Z); for (let k = 0; k < Z; k++) for (let i = 0; i < X; i++) { let j = Y - 1, up = 9; const at = i + X * Y * k; while (j > 0 && S.d[at + X * j] > .002) up = S.d[at + X * j--]; const d = S.d[at + X * j]; H[i + X * k] = S.lo[1] + (j + (up < 9 && d < .002 ? (.002 - d) / (up - d) : 0)) * S.h; }
     const at = (x, z) => { const u = max(0, min(X - 1.001, (x - S.lo[0]) / S.h)), v = max(0, min(Z - 1.001, (z - S.lo[2]) / S.h)), i = u | 0, k = v | 0, a = u - i, b = v - k, m = i + X * k; return (H[m] * (1 - a) + H[m + 1] * a) * (1 - b) + (H[m + X] * (1 - a) + H[m + X + 1] * a) * b; }; this.gnd = { S, at }; return at;
   }
   /** Half a body is an open surface: what lies outside the whole body is outside its parts too. */
@@ -168,7 +169,7 @@ export class Groomer {
     const len = new Float32Array(n), wid = new Float32Array(n), grey = new Float32Array(n), order = new Float32Array(n), side = new Int8Array(n), front = new Int8Array(n), bias = new Float32Array(n), raw = new Float32Array(n * K * 3), eff = new Float32Array(n), fly = new Uint8Array(n), lowr = new Float32Array(n), odds = Q.odds = new Float32Array(n);
     const hemY = st.hem ? this.chinY - st.hem * S.length - (1 - S.length) * .02 : st.cut != null ? this.chinY + st.cut - (S.length - 1) * .1 : -9;
     const behind = long && parted ? sat(S.ears || 0) : 0, ears = behind ? this._ears() : null; // share of the locks that lie behind the ears
-    const ground = st.hem ? this._ground() : null, DM = 90, D = new Float32Array(DM * 3), W = [.006, 1.712, -.034]; let cx = 0, cy = 0, cz = 0;
+    const ground = st.hem ? this._ground() : null, bottom = ground && this.sdfBody.lo[1] + .02, DM = 90, D = new Float32Array(DM * 3), W = [.006, 1.712, -.034]; let cx = 0, cy = 0, cz = 0;
     const comb = (x, y, z, ny, s, i) => {      // direction the hair is combed at a place, in template axes
       const k = side[i]; switch (st.flow) {
         case 'part': { const bk = sm(.012, -.04, z), top = sat(ny * 1.25); cx = mix(k * (.25 + top), -x * (st.hem ? 1.2 : 5) * sm(-.03, -.075, z), bk); cy = -mix(.12 + (st.sweep ? .55 : .95) * (1 - top), 1, bk); cz = mix(-(st.back || .3) * (1 + .5 * sm(.05, .1, z)), -.1, bk) * (1 - .55 * (1 - top) * (st.hem ? 1 : 0)) * (1 + (st.sweep || 0) * (1 - top) * (1 - bk));
@@ -199,10 +200,14 @@ export class Groomer {
         if (!radial) {
           cp(x, y, z); const on = sm(.045, .012, sd) * (1 - .82 * abs(brow)), dn = cx * nx + cy * ny + cz * nz; px = (cx - dn * nx) * on; py = (cy - dn * ny) * on; pz = (cz - dn * nz) * on; const q = 1 / (hypot(px, py, pz) + .15), pull = (off0 * (1 - exp(-s / rise)) * (parted ? mix(1, st.crownv ?? .62, sm(.45, .95, ny)) : 1) + .0006 - sd) * (halo ? 26 : 55) * on; px = px * q + nx * pull; py = py * q + ny * pull; pz = pz * q + nz * pull; g *= mix(1, .35, on * sat(ny + .2));
           if (st.tuck && y < hemY + .05) { const q = sm(.05, 0, y - hemY) * .9; px -= (x - O[0]) * 12 * q; pz -= (z - O[2] - .03) * 6 * q; }
-          if (st.hem && y < this.chinY + .11) { // below the ear nothing combs it any more: it hangs, goes round the shoulder in front or behind, and slides down the slope it lands on
-            const q = sm(.11, .03, y - this.chinY), clr = .0012 + off0 * .4, near = sm(.011, .001, sd - clr), X = S0 * (x - O[0]), gy = ground(x, z), over = sm(lead, .004, y - gy) * sm(hemY + .01, hemY + .07, gy), gn = min(0, -ny) * near * 1.02; px *= 1 - q; py *= 1 - q; pz *= 1 - q; px -= gn * nx * .12 * q; py -= gn * ny * g * q; pz -= gn * nz * g * q;
-            pz += F * q * over * 1.35; px += S0 * q * (F > 0 ? max(-.4, min(.6, (xt - X) * 12)) * sm(-.03, .05, this.chinY - y) : 0) - S0 * q * 1.6 * sm(xout - .012, xout + .02, X); if (X > .16 && near > .3 && ny > .6 && k > 4) { fr = 0; used = k; wid[i] = 0; /* would end up lying on the arm: left out */ D[3 * k] = x; D[3 * k + 1] = y; D[3 * k + 2] = z; break; }
-            const lift = (clr - sd) * 45 * sm(.02, .004, sd - clr) * q; if (lift > 0 || ny > -.1) { px += nx * lift; py += ny * lift; pz += nz * lift; } }
+          if (st.hem && y < this.chinY + (F > 0 ? .11 : .15)) { // below the ear nothing combs it any more: it hangs, goes round the shoulder in front or behind, and slides down the slope it lands on
+            const q = F > 0 ? sm(.11, .03, y - this.chinY) : sm(.15, .06, y - this.chinY), clr = .0012 + off0 * .4, near = sm(.011, .001, sd - clr), X = S0 * (x - O[0]), gy = ground(x, z), gn = min(0, -ny) * near * 1.02; px *= 1 - q; py *= 1 - q; pz *= 1 - q; px -= gn * nx * .12 * q; py -= gn * ny * g * q; pz -= gn * nz * g * q;
+            let a = 0; if (F > 0) { pz += q * sm(lead, .004, y - gy) * sm(hemY + .01, hemY + .07, gy) * 1.35; px += S0 * q * (max(-.4, min(.6, (xt - X) * 12)) * sm(-.03, .05, this.chinY - y) - 1.6 * sm(xout - .012, xout + .02, X)); }
+            else { // its own weight draws it tight between the back of the head and the back: the steepest way to anything it has to pass, like a string laid over both
+              let h1 = .2; for (let e = 0; e < 7; e++) { const dz = BEHIND[e], u = ground(x, z - dz), v = y - u - clr, t = u > bottom ? dz / max(.6 * dz, v) * sm(hemY - .01, hemY + .05, u) : 0; if (t > a) { a = t; h1 = max(.02, v); } }
+              pz -= a * g * q * mix(mix(.5, 1.2, sm(.15, .6, layer)), 1.2, sm(.16, .04, h1)); /* what lies underneath hangs straighter and hides the neck */ const wide = X - xout; if (wide > -.02) px -= S0 * q * g * min(1, max(0, wide + .008) / max(.03, h1) * 1.3); }
+            if (X > .16 && near > .3 && ny > .6 && k > 4) { fr = 0; used = k; wid[i] = 0; /* would end up lying on the arm: left out */ D[3 * k] = x; D[3 * k + 1] = y; D[3 * k + 2] = z; break; }
+            const lift = max((clr - sd) * 45 * sm(.02, .004, sd - clr), min(0, 2.4 * a - .4)) * q; if (lift > 0 || ny > -.1) { px += nx * lift; py += ny * lift; pz += nz * lift; } }
           if (ear && y > ear.low - .012 && z > ear.edge(y) - .008) { // back over the ear, down behind it
             const e = z - ear.edge(y), line = ear.top + .006 + .55 * max(0, z - ear.front), q = sm(-.008, .004, e) * sm(.016, 0, y - line) * sm(ear.low - .012, ear.low - .004, y); px *= 1 - .8 * q; py = py * (1 - q) + q * 1.1 * sm(.004, -.01, y - ear.top - .004) * sm(0, .006, e); pz = pz * (1 - q) - 1.6 * q; g *= 1 - q; }
         } else { px = dx; py = dy; pz = dz; }
