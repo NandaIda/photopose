@@ -2,9 +2,11 @@
 
 Photoreal people in your browser, and any photo of a face can become one of them. WebGL2 and plain JavaScript modules: no framework, no build step, no server.
 
-**[Try it](https://super3.github.io/photohuman/)** · [30-second demo](https://super3.github.io/photohuman/docs/media/demo.mp4) · [How a person comes together, 15 seconds](https://super3.github.io/photohuman/docs/media/layers.mp4)
+<p align="center">
+  <a href="https://super3.github.io/photohuman/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/try-dark.png"><img src="docs/media/try-light.png" width="360" alt="Try it in your browser"></picture></a>
+</p>
 
-![A smiling woman with long dark hair, gold hoop earrings and a yellow sweater in front of a blurred office, drawn by Photohuman](docs/media/portrait.jpg)
+[![A smiling woman with long dark hair, gold hoop earrings and a yellow sweater in front of a blurred office, drawn by Photohuman](docs/media/portrait.jpg)](https://super3.github.io/photohuman/)
 
 Everyone in these pictures is made up. They were recorded frame by frame from the app, so they don't show its speed.
 
@@ -16,6 +18,10 @@ Everyone in these pictures is made up. They were recorded frame by frame from th
 - **Change everything.** Face, body, skin, eyes, 17 hair styles, clothes, glasses, earrings, and ten places to stand in, each with its own light.
 - **Render photo.** Averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
 
+| Demo, 30 seconds | How a person comes together, 15 seconds |
+|---|---|
+| [![Play the demo: a man made from a photo says a typed line](docs/media/demo.jpg)](https://super3.github.io/photohuman/docs/media/demo.mp4) | [![Play the layers: base mesh, fitted shape, skin relief, skin, eyes, hair, clothing, light](docs/media/layers.jpg)](https://super3.github.io/photohuman/docs/media/layers.mp4) |
+
 | From a photo | Everyone has their own build |
 |---|---|
 | ![A made-up test photo and the person made from it](docs/media/from-photo.jpg) | ![Six people of different heights and builds side by side](docs/media/cast.jpg) |
@@ -23,8 +29,6 @@ Everyone in these pictures is made up. They were recorded frame by frame from th
 | Hair and earrings that move | Clothes that swing and fold |
 |---|---|
 | ![The app with a red-haired woman, a ponytail and gold hoops, beside the clothes settings](docs/media/app.jpg) | ![A man in a yellow hoodie raising both arms, the fabric pulled into folds](docs/media/clothes.jpg) |
-
-![The layers of a person: base mesh, fitted shape, skin relief, skin, eyes, hair, clothing, light](docs/media/layers.gif)
 
 ## Run it
 
