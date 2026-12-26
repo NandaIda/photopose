@@ -22,7 +22,7 @@ Photoreal people in your browser, and any photo of a face can become one of them
 
 ## Demo videos
 
-| What it can do, 30 seconds | How a person comes together, 15 seconds |
+| The app in 30 seconds | How a person comes together in 15 seconds |
 |---|---|
 | [![Play the demo: it opens with Samuel, who turns to you and smiles](docs/media/demo.jpg)](https://super3.github.io/photohuman/docs/media/demo.mp4) | [![Play the layers: base mesh, fitted shape, skin relief, skin, eyes, hair, clothing, light](docs/media/layers.jpg)](https://super3.github.io/photohuman/docs/media/layers.mp4) |
 
