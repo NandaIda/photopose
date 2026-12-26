@@ -44,8 +44,8 @@ select{min-height:var(--row);padding-block:4px;appearance:none;background:#16161
 #brand{left:calc(12px + var(--sal));top:calc(12px + var(--sat));padding:0 13px;min-height:max(36px,var(--row));display:flex;align-items:center;gap:9px;pointer-events:none;white-space:nowrap}
 #brand strong{font-size:14px;font-weight:620;letter-spacing:-.005em}
 #source{display:flex;align-items:center;gap:6px;align-self:stretch;margin-inline-end:-13px;padding-inline:10px 13px;color:#bebdb7;text-decoration:none;pointer-events:auto;border-radius:0 12px 12px 0;box-shadow:1px 0 #ffffff1f inset;transition:color .12s}
-#source:hover{color:#fff}#source svg{width:16px;height:16px;fill:currentColor;flex:none}
-#source:has(+#fps:not(:empty)){margin-inline-end:0;padding-inline-end:4px;border-radius:0}
+#source:hover{color:#fff}#source:focus-visible{outline-offset:-3px}#source svg{width:16px;height:16px;fill:currentColor;flex:none}
+html:not(.tight) #source:has(+#fps:not(:empty)){margin-inline-end:0;padding-inline-end:4px;border-radius:0}
 #fps{color:#bebdb7;font-variant-numeric:tabular-nums}
 #fps:empty{display:none}
 #actions{position:absolute;right:calc(12px + var(--sar));top:calc(12px + var(--sat));display:flex;gap:8px;align-items:center;pointer-events:none}
@@ -63,7 +63,7 @@ claude-share:not(:defined){display:none}
 #bar button.square{padding:0;width:max(34px,var(--row))}
 .narrow #bar .motions,.mid #bar .whole{display:none}
 /* hardly any picture beside the panel: name and Render photo, View and Life must not cover each other */
-.slim #fps,.slim #source,.narrow #source span{display:none}@media (max-width:379px){#fps{display:none}}.slim #bar button{padding-inline:4px}.slim #bar>div+div{margin-inline-start:2px;padding-inline-start:3px}
+.slim #fps,.slim #source,.narrow #source span{display:none}.tight #fps,.narrow:has(claude-share:defined) #fps{display:none}.slim #bar button{padding-inline:4px}.slim #bar>div+div{margin-inline-start:2px;padding-inline-start:3px}
 .pop{position:absolute;background:#131312;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px #0009;z-index:3}
 #photo{right:calc(12px + var(--sar));top:calc(56px + var(--sat));width:min(292px,calc(100% - 24px));max-height:calc(100% - 70px - var(--sat));overflow:auto;padding:14px;display:grid;gap:12px}
 #photo>div{display:grid;gap:12px}
@@ -86,7 +86,7 @@ claude-share:not(:defined){display:none}
 #toptabs button[aria-selected=true]{background:#383835;font-weight:550}
 #looktabs{display:flex;justify-content:space-between;gap:6px;margin:-4px -3px -1px;overflow:auto hidden;scrollbar-width:none}
 #looktabs::-webkit-scrollbar{display:none}
-#looktabs button{flex:none;min-height:max(34px,var(--row));padding-inline:3px;border-radius:4px;box-shadow:none}
+#looktabs button{flex:none;min-height:max(34px,var(--row));padding-inline:3px;border-radius:4px}
 #looktabs button[aria-selected=true]{border-radius:0;box-shadow:0 -2px var(--on) inset}
 #looktabs button:focus-visible{outline-offset:-2px}
 #tabbody{flex:1;overflow:hidden auto;overscroll-behavior:contain;padding:0 16px 24px;scrollbar-width:thin;scrollbar-color:#3a3a37 transparent;outline:none}
