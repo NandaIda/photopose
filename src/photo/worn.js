@@ -1,0 +1,41 @@
+// Reads how hair is worn from what can be seen in the photo: how far it stands off the head all round, which way its strands run over the skull, and whether the scalp is bare.
+// Works on the patch of look.js, in which every pixel knows its place on the head. Pure functions.
+const { abs, min, max, exp, log, hypot, atan2, acos, sin, cos, floor, round, PI } = Math, DEG = PI / 180, sat = x => x < 0 ? 0 : x > 1 ? 1 : x, r2 = x => round(x * 100) / 100, at = (v, q) => v.length ? Float32Array.from(v).sort()[min(v.length - 1, max(0, round(q * (v.length - 1))))] : NaN;
+export const STEP = 6, SIDE = 25;   // rim: one value every 6 degrees, from -150 (the person's right) over 0 (straight up) to 150
+
+/** How far hair reaches beyond the outline of the bare head, in metres, for every direction in the picture. Loose hair stands off alike all round; a bun or the start of a high ponytail is a lump, a tail is hair on one side of the neck only. */
+export function rimOf(p, hair) {
+  const c = p.pr([p.mid[0], p.mid[1] + .02, 0]), cx = (c[0] - p.box[0]) * p.s, cy = (c[1] - p.box[1]) * p.s, out = new Float32Array(2 * SIDE + 1);
+  for (let k = -SIDE; k <= SIDE; k++) out[k + SIDE] = at([-2, 0, 2].map(o => { const a = (k * STEP + o) * DEG, dx = sin(a), dy = -cos(a); let head = 0, far = 0, gap = 0; for (let r = p.res * .03; r < p.res * .24; r++) { const x = round(cx + dx * r), y = round(cy + dy * r); if (x < 0 || y < 0 || x >= p.w || y >= p.h) break; const i = y * p.w + x; if (p.id[i] >= 0) { head = far = r; gap = 0; } else if (hair[i] > .5) { far = r; gap = 0; } else if (head && ++gap > p.res * .006) break; } return (far - head) / p.res; }), .5); return out;
+}
+/** The lump in a rim: { rise: metres above the hair beside it, at: degrees, width: degrees, base, tail: -1 | 1 when it goes on down one side of the neck, else 0 }. */
+export function lumpOf(rim) {
+  const v = d => rim[round(d / STEP) + SIDE], part = (a, b) => { const o = []; for (let d = a; d <= b; d += STEP) o.push(v(d)); return o; }, base = min(at(part(-96, -12), .5), at(part(12, 96), .5)), L = { rise: 0, at: 0, width: 0, base, tail: 0 }; let top = 0; for (let d = -60; d <= 60; d += STEP) if (v(d) > top) { top = v(d); L.at = d; } L.rise = top - base; let a = L.at, b = L.at; const half = base + L.rise * .5; while (a > -150 && v(a - STEP) > half) a -= STEP; while (b < 150 && v(b + STEP) > half) b += STEP; L.width = b - a + STEP;
+  const low = [part(-138, -108), part(108, 138)].map(q => at(q, .5)); if (max(...low) > .018 && min(...low) < .006) L.tail = low[1] > low[0] ? 1 : -1; L.low = low; return L;
+}
+
+/** Is the scalp bare? The network is unsure about shaved heads, most of all where the skin turns away and gets darker, but never sure of hair there, as it is of the shortest crop. Bare scalp also has the colour of the forehead and is neither much darker, as a black crop, nor paler, as a white one. scalp: pixels above the usual hairline, fore: pixels of the forehead. */
+export function bareOf({ M, L, c }, sk, scalp, fore) {
+  if (min(scalp.length, fore.length) < 60 || scalp.filter(i => M.hair[i] > .9).length > .04 * scalp.length || scalp.reduce((s, i) => s + M.hair[i], 0) > .45 * scalp.length) return false; const red = I => at(I.map(i => log((c[0][i] + .002) / (c[1][i] + .002))), .5);
+  const light = at(scalp.map(i => log(L[i] / sk.pred(i))), .5); return abs(red(scalp) - red(fore)) < .3 && light > -.9 && light < .35;
+}
+
+const TIES = [15, 30, 45, 60, 75, 90, 105];
+/** Compares the direction of the strands with hair combed to a tie at several heights (degrees from the top of the head, straight back over it) and with hair that hangs or is brushed down: 1 = runs exactly so, -1 = across. `top`: over the forehead, `side`: over the temples. */
+export function flowOf(p, hair, box) {
+  const f = max(1, round(p.res / 900)), w = floor(p.w / f), h = floor(p.h / f), n = w * h, l = new Float32Array(n), ok = new Uint8Array(n); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, a = 1; for (let v = 0; v < f; v++) for (let u = 0; u < f; u++) { const i = (y * f + v) * p.w + x * f + u; s += p.L[i]; a = min(a, p.out[i] ? 0 : hair[i]); } l[y * w + x] = log(s / f / f + .004); ok[y * w + x] = a > .85 ? 1 : 0; }
+  const xx = new Float32Array(n), yy = new Float32Array(n), xy = new Float32Array(n), t = new Float32Array(n); for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (!ok[i] || !ok[i - 1] || !ok[i + 1] || !ok[i - w] || !ok[i + w]) continue; const a = l[i + 1] - l[i - 1], b = l[i + w] - l[i - w]; xx[i] = a * a; yy[i] = b * b; xy[i] = a * b; } for (const q of [xx, yy, xy]) box(q, w, h, 3, t);
+  const { pose: { to, R }, mid, box: [bx, by], s, K: [fx, fy, cx, cy] } = p, tie = TIES.map(a => to([mid[0], mid[1] + cos(a * DEG) * .1, -sin(a * DEG) * .1])), down = [R[1], R[4], R[7]], sum = { top: new Float64Array(TIES.length + 3), side: new Float64Array(TIES.length + 3) };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, j = y * f * p.w + x * f, e = xx[i] + yy[i]; if (!ok[i] || e < 1e-5 || p.id[j] < 0 || p.id[j] >= p.nT || p.R[j] & 2) continue; const X = p.T[j * 3], Y = p.T[j * 3 + 1] - 1.61, Z = p.T[j * 3 + 2] - .02, turn = abs(atan2(X, Z)) / DEG; if (turn > 100 || acos(Y / hypot(X, Y, Z)) / DEG > 100) continue;
+    const m = hypot(p.N[j * 3], p.N[j * 3 + 1], p.N[j * 3 + 2]) || 1, N = [p.N[j * 3] / m, p.N[j * 3 + 1] / m, p.N[j * 3 + 2] / m]; if (N[2] > -.2) continue; const c2 = (yy[i] - xx[i]) / e, s2 = -2 * xy[i] / e, coh = hypot(c2, s2), W = min(1, e / .02), z = p.z[j], Q = [(bx + (x * f + .5) / s - cx) / fx * z, (by + (y * f + .5) / s - cy) / fy * z, z], S = sum[turn < 38 ? 'top' : 'side'];
+    const like = v => { const q = v[0] * N[0] + v[1] * N[1] + v[2] * N[2], a = v[0] - q * N[0], b = v[1] - q * N[1], c = v[2] - q * N[2], dx = a * z - Q[0] * c, dy = b * z - Q[1] * c; return ((dx * dx - dy * dy) * c2 + 2 * dx * dy * s2) / (dx * dx + dy * dy + 1e-12); }; /* a direction in space, laid onto the skin and seen by the camera */
+    tie.forEach((T, k) => { S[k] += W * like([T[0] - Q[0], T[1] - Q[1], T[2] - Q[2]]); }); S[TIES.length] += W * like(down); S[TIES.length + 1] += W * coh; S[TIES.length + 2]++;
+  }
+  const done = S => { const k = S[TIES.length + 1] || 1; return { tie: TIES.map((_, i) => r2(S[i] / k)), down: r2(S[TIES.length] / k), n: S[TIES.length + 2] / (p.res / f) ** 2 }; }; const top = done(sum.top), side = done(sum.side), both = TIES.map((_, i) => top.tie[i] + side.tie[i]); return { top, side, best: TIES[both.indexOf(max(...both))] }; // n: square metres in the picture
+}
+/** Is long hair gathered? 'tail': some of it is seen beside the neck, 'knot': a lump on top of the head, 'back': it runs back over the head and nothing of its end is seen, null: no sign of it. Only asked where both ears are free. */
+export function tiedOf(lump, flow) {
+  const seen = lump.rise > .015; if (lump.tail && (seen || lump.base < .016)) return 'tail'; if (seen && lump.width <= 60 && max(...lump.low) < .012) return 'knot';
+  if (max(...lump.low) > .012 || lump.base > .016 || min(flow.top.n, flow.side.n) < 4e-4) return null; return flow.top.tie.some((t, i) => t > .4 && flow.side.tie[i] > .35) ? 'back' : null; // short hair never runs away from the forehead both in the middle and over the temples
+}
