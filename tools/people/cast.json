@@ -448,7 +448,8 @@
     "style": "longwavy",
     "melanin": 0.99,
     "redness": 0.1,
-    "grey": 0
+    "grey": 0,
+    "temples": 0.5
    },
    "beard": {
     "style": "none"
