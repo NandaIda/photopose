@@ -348,7 +348,8 @@ export function* bake(job) {
   for (let i = 0; i < M; i += part) { yield .9 + .04 * i / M; paint(i, i + part); }
   yield .95; pad(alb, rl, gutter, N); const lit = exp(tone[0] + shift[0]), tr = lit * exp(tone[1] + shift[1]), tb = lit * exp(tone[2] + shift[2]); let good = 0, all = 0; for (let i = 0; i < n; i++) if (vx[i] >= 0 && skinV[i] > .5 && G.base[i * 3 + 2] > .06 && G.base[i * 3 + 1] > 1.49) { all++; good += uD[floor(vx[i] / m) * f * N + (vx[i] % m) * f] > .4 ? 1 : 0; }
   const quality = sat(good / all * 1.25) * ss(.6, 2.6, mm) * (1 - .35 * hard); if (mm < 1.6) notes.push('small face'); if (hard > .8) notes.push('hard light'); if (gloss > .12) notes.push('shiny skin'); say('done', quality.toFixed(2));
-  return { size: N, albedo: alb, relief: rl, push, tone: [tr, (lit - .2126 * tr - .0722 * tb) / .7152, tb], gauge, quality, notes, brows: browFit, light: light && { hard: light.hard, sun: light.sun } };
+  const own = [tr, (lit - .2126 * tr - .0722 * tb) / .7152, tb]; for (let c = 0; c < 3; c++) gauge[c] *= (own[c] * usual / lit / gauge[c]) ** .33 /* a third of the way to the real colour: with none of it white hair in warm light counted as blond, with all of it silver hair as brown */;
+  return { size: N, albedo: alb, relief: rl, push, tone: own, gauge, quality, notes, brows: browFit, light: light && { hard: light.hard, sun: light.sun } };
 }
 /** Spreads the island's border colours outwards, so mips never mix in the empty part or the mouth lining. */
 function pad(c, r, on, N) {
