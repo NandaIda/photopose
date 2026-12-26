@@ -4,7 +4,7 @@ Photoreal people in your browser, and any photo of a face can become one of them
 
 <a href="https://super3.github.io/photohuman/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/try-dark.png"><img src="docs/media/try-light.png" width="194" alt="Try it in your browser"></picture></a>
 
-[![A smiling woman with a black bob, gold hoop earrings and a yellow sweater in front of a blurred office, drawn by Photohuman](docs/media/portrait.jpg)](https://super3.github.io/photohuman/)
+[![A smiling woman with long dark hair, gold hoop earrings and a yellow sweater in front of a blurred office, drawn by Photohuman](docs/media/portrait.jpg)](https://super3.github.io/photohuman/)
 
 Everyone in these pictures is made up. They were recorded frame by frame from the app, so they don't show its speed.
 

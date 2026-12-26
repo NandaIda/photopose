@@ -8,7 +8,7 @@ export const VOICES = [
   { id: 'easton', label: 'Easton', hint: 'Lively young American voice, male' }, { id: 'preston', label: 'Preston', hint: 'Deep, steady American voice, male' }, { id: 'hugh', label: 'Hugh', hint: 'Soft British voice, male', gb: true }, { id: 'spencer', label: 'Spencer', hint: 'Slow, patient British voice, male', gb: true },
 ];
 /** Which voice suits whom, until the visitor picks one. A person may also name one in params.acting.voice. */
-const VOICE_OF = { samuel: 'hugh', ingrid: 'maeve', mei: 'harper', arjun: 'easton', tomas: 'preston' };
+const VOICE_OF = { samuel: 'hugh', ingrid: 'maeve', mei: 'harper', rosa: 'delia', tomas: 'preston' };
 /** The voices of earlier versions, as they stand in saved settings. */
 export const OLD = { af_heart: 'delia', af_bella: 'harper', bf_emma: 'maeve', am_michael: 'preston', am_puck: 'easton', bm_george: 'hugh' };
 export const voiceId = v => [v, Object.hasOwn(OLD, v) && OLD[v], VOICES[0].id].find(v => VOICES.some(x => x.id === v));
