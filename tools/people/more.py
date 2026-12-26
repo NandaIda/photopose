@@ -1,6 +1,6 @@
 """The people behind the Random button: python3 tools/people/more.py <folder> <id>=<name>...   turns finished people into assets/people/<id>/.
 <folder>/<name>_albedo.jpg, _relief.jpg, _base.bin (float32 x y z of the body mesh) and _je.json ({joints, eyes}) are what the photo code (src/photo) makes of a portrait; here the portraits are of people who do not exist.
-Their looks and names are in more.json; afterwards run people/cast.py, which writes index.json."""
+Their looks and names are in cast.json (`more`); afterwards run people/cast.py, which writes index.json."""
 import json, os, shutil, sys, numpy as np
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets', 'people'); src, *who = sys.argv[1:]
 for w in who:

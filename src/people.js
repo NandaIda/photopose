@@ -59,17 +59,18 @@ export async function create(engine) {
     on(f) { ears.push(f); return () => { const i = ears.indexOf(f); if (i >= 0) ears.splice(i, 1); }; },
     /** Switches to a person. keep: true keeps the current look settings instead of the person's own. */
     async load(id, { keep = false } = {}) {
-      if (late && !list.some(x => x.id === id) && /^my-/.test(id || '')) await late; const e = find(id) || list[0], token = self.loading = Symbol(e.id), wanted = () => self.loading === token, p = await get(e); if (!wanted()) return self.current; // a newer choice won
+      if (late && !list.some(x => x.id === id) && /^my-/.test(id || '')) await late; const e = find(id) || list[0], token = self.loading = Symbol(e.id), wanted = () => self.loading === token, job = get(e); self.trim(); /* now, so that quick changes do not pile up on the graphics card */ const p = await job; if (!wanted()) return self.current; // a newer choice won
       if (self.current?.id !== e.id) remember(); const S = e.params || p.params; if (!keep) { for (const k in H.sliders.face) H.setFace(k, S?.face?.[k] || 0); for (const k in H.sliders.body) H.setBody(k, S?.body?.[k] || 0); const { face, body, ...rest } = structuredClone(S || {}), { acting, ...look } = structuredClone(engine.defaults || {}); for (const p of [look, rest]) delete p.clothes?.moving; /* a matter of the machine, not of the person */ engine.set(look); engine.set(rest); }   // start from the plain defaults so nothing of the last person sticks
-      H.setPerson(p); self.current = Object.assign(p, { name: e.name, params: S, first: e.first }); engine.reset = true; dress(); came = e.local && !keep ? JSON.stringify(look(e)) : null; await tell(p, wanted); if (wanted()) { self.trim(); if (e.local && !e.thumb) setTimeout(face, 2500, e); } return p;
+      H.setPerson(p); self.current = Object.assign(p, { name: e.name, params: S, first: e.first }); if (e.more) { bag = bag.filter(id => id !== e.id); had.push(e.id); } engine.reset = true; dress(); came = e.local && !keep ? JSON.stringify(look(e)) : null; await tell(p, wanted); if (wanted()) { self.trim(); if (e.local && !e.thumb) setTimeout(face, 2500, e); } return p;
     },
     find,
     /** Is this somebody from behind the Random button? */
     isMore: id => more.some(x => x.id === id),
-    /** The id of one of them, in shuffled order: everybody has had a turn before anybody comes again, and the last three wait longest. '' if there is nobody else. */
+    /** The id of one of them, in shuffled order: everybody has been seen before anybody comes again, and the last three wait longest. Who was passed over by quick presses stays in the bag. '' if there is nobody else. */
     random() {
-      const now = self.current?.id, fill = () => { bag = more.filter(x => x.id !== now).map(x => [Math.random() + had.slice(-3).includes(x.id), x.id]).sort((a, b) => a[0] - b[0]).map(x => x[1]); had = []; }; bag = bag.filter(id => id !== now);
-      if (!bag.length) fill(); const id = bag.shift() || ''; if (id) had.push(id); return id;
+      const now = self.current?.id; bag = bag.filter(id => id !== now);
+      if (!bag.length) { bag = more.filter(x => x.id !== now).map(x => [Math.random() + had.slice(-3).includes(x.id), x.id]).sort((a, b) => a[0] - b[0]).map(x => x[1]); had = []; }
+      const id = bag.shift(); if (id) bag.push(id); return id || '';
     },
     thumb: e => e.local ? e.thumbURL || '' : base + e.thumb,
     /** Drops the textures of people not used lately. */

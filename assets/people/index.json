@@ -546,7 +546,7 @@
     "melanin": 0.97,
     "redness": 0.1,
     "grey": 0,
-    "length": 0.55
+    "length": 0.75
    },
    "beard": {
     "style": "short"
@@ -872,7 +872,7 @@
     "melanin": 0.5,
     "redness": 0.1,
     "grey": 0.88,
-    "length": 0.75
+    "length": 1
    },
    "beard": {
     "style": "none"
