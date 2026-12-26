@@ -23,7 +23,7 @@ function report(e) { console.error(e); const r = REASON[e?.message]; if (r) retu
 
 const PART = { people: 'The people', skin: 'The skin', eyes: 'The eyes', hair: 'The hair', clothes: 'The clothes', glasses: 'The glasses', earrings: 'The earrings', acting: 'Movement and speech' };
 /** One sentence about what did not arrive at the start, or ''. */
-function missing(E) { const F = E.failed || {}, L = Object.keys(PART).filter(k => F[k]).map((k, i) => i ? PART[k][0].toLowerCase() + PART[k].slice(1) : PART[k]), P = E.people, w = F.person && (P?.list.find(x => x.id === F.person.id)?.name || 'This person'); return w && P.current ? `${w} could not be loaded, so this is ${P.current.name}.` : L.length ? `${L.length > 1 ? L.slice(0, -1).join(', ') + ' and ' + L.at(-1) : L[0]} could not be loaded.` : ''; }
+function missing(E) { const F = E.failed || {}, L = Object.keys(PART).filter(k => F[k]).map((k, i) => i ? PART[k][0].toLowerCase() + PART[k].slice(1) : PART[k]), P = E.people, w = F.person && (P?.find(F.person.id)?.name || 'This person'); return w && P.current ? `${w} could not be loaded, so this is ${P.current.name}.` : L.length ? `${L.length > 1 ? L.slice(0, -1).join(', ') + ' and ' + L.at(-1) : L[0]} could not be loaded.` : ''; }
 /** Somebody from a photo was shown last time and is not on the list now: browsers clear old storage by themselves, or cannot read it just now. */
 function strayed(E, id) { const P = E.people; return !/^my-/.test(id || '') || !P?.current || P.list.some(x => x.id === id) ? '' : P.unread ? `People made from photos could not be read just now, so this is ${P.current.name}.` : `The person made from your photo is no longer stored in this browser, so this is ${P.current.name}.`; }
 

@@ -97,10 +97,6 @@ def mend(who, a):
         heal(a, [(1238, 640), (1248, 626), (1275, 628), (1294, 648), (1300, 676), (1291, 692), (1281, 677), (1268, 661), (1256, 652)], (20, -70))                              # grey round the ends of the brows
         heal(a, [(758, 630), (790, 610), (822, 614), (822, 632), (804, 645), (786, 659), (770, 671), (757, 684), (744, 684), (750, 660)], (-20, -70))
         heal(a, [(996, 1117), (1050, 1117), (1050, 1131), (996, 1131)], (0, 22), 1.6, 99); heal(a, (966, 983, 7, 6), (-14, 12), 1.6, 99)                                       # pale bar under the lip, white speck at a nostril
-    if who == 'rosa':
-        tone(a, [(1240, 640), (1284, 640), (1284, 690), (1240, 676)], 6, .8, .2, s=5); heal(a, [(1266, 656), (1282, 643), (1303, 649), (1315, 673), (1310, 691), (1294, 690), (1274, 680)], (10, -80), 5)
-        tone(a, [(766, 652), (800, 640), (810, 664), (776, 690)], 6, .8, .2, s=5); heal(a, [(746, 690), (754, 664), (770, 645), (786, 616), (802, 618), (802, 634), (790, 646), (780, 660), (776, 674), (764, 690)], (-10, -84), 5)
-        tone(a, (1025, 737, 24, 16), 6, .8, .6, s=5)
     if who == 'samuel':
         for p in both([(784, 560), (840, 520), (915, 520), (930, 569), (930, 610), (860, 622), (795, 626), (770, 600)]): tone(a, p, 9, .75, .6, s=4)                            # blue-grey band with a sharp upper edge
         heal(a, [(990, 1117), (1056, 1117), (1056, 1129), (990, 1129)], (0, 20), 1.6, 99)
@@ -124,6 +120,6 @@ def level(who, r):
 def save(im, a, f): os.makedirs(os.path.dirname(f), exist_ok=True); Image.fromarray(np.clip(a + .5, 0, 255).astype(np.uint8).squeeze()).save(f, qtables=im.quantization, subsampling=JpegImagePlugin.get_sampling(im) if a.shape[2] == 3 else -1)
 if __name__ == '__main__':
     old = '--mend' in sys.argv; args = [x for x in sys.argv[1:] if x != '--mend']; src, dst = args[:2]
-    for who in args[2:] or (('arjun', 'ingrid', 'mei', 'rosa', 'samuel', 'tomas') if old else ('samuel', 'tomas', 'ingrid')):
+    for who in args[2:] or (('arjun', 'ingrid', 'mei', 'samuel', 'tomas') if old else ('samuel', 'tomas', 'ingrid')):
         for kind, job in (('albedo', mend if old else fresh), *([('relief', level)] if old and (who in NECK or who == 'ingrid') else [])):
             im = Image.open(f'{src}/{who}/{kind}.jpg'); im.load(); a = np.atleast_3d(np.asarray(im).astype(np.float32)); job(who, a); save(im, a, f'{dst}/{who}/{kind}.jpg'); print(who, kind, os.path.getsize(f'{src}/{who}/{kind}.jpg'), os.path.getsize(f'{dst}/{who}/{kind}.jpg'))
