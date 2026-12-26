@@ -3,6 +3,7 @@
 import { clamp } from './dom.js';
 const SCENE_SKIP = new Set(['layers', 'scale', 'shadowSize', 'hairSamples', 'strands', 'aoOn', 'sss']); // owned by the quality control or the build-up, never saved
 // The app's first name stays in this key: changing it would lose what visitors have saved.
+export const WAIT = 60000; // ms the last picture stays while somebody's hair grows
 const KEY = 'visage.v1', plain = x => x && typeof x === 'object' && !Array.isArray(x), same = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
 export const flat = (o, pre = '', out = {}) => { for (const k in o) { if (!pre && SCENE_SKIP.has(k)) continue; const v = o[k]; if (plain(v)) flat(v, pre + k + '.', out); else if (v === null || /^(number|string|boolean)$/.test(typeof v) || Array.isArray(v)) out[pre + k] = Array.isArray(v) ? v.slice() : v; } return out; };
 export const at = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);
@@ -61,11 +62,11 @@ export class Store {
   /** Drops every step that needs a person who no longer exists. */
   forget(id) { const f = a => { const b = a.filter(s => s.person !== id); a.length = 0; a.push(...b); }; f(this.past); f(this.future); delete this.bases?.[id]; this.emit(); this.save(); }
   /** Resolves when no person and no place is on the way any more; whoever borrows the picture for a while waits for this first. */
-  async idle(max = 25000) { const t = performance.now(), busy = () => (this.going || this.hold || this.envBusy) && performance.now() - t < max; do { while (busy()) await new Promise(r => setTimeout(r, 60)); await this.e.alone(() => {}); /* somebody's small portrait may be in the making, and somebody else may be chosen meanwhile */ } while (busy()); }
+  async idle(max = WAIT + 5000) { const t = performance.now(), busy = () => (this.going || this.hold || this.envBusy) && performance.now() - t < max; do { while (busy()) await new Promise(r => setTimeout(r, 60)); await this.e.alone(() => {}); /* somebody's small portrait may be in the making, and somebody else may be chosen meanwhile */ } while (busy()); }
   /** Holds the last picture while the parts of another person come together. */
   wait(on) { this.hold = on ? performance.now() : 0; document.documentElement.classList.toggle('swapping', on); }
-  /** Resolves when hair has grown for the present settings, or after 20 seconds: a slow computer needs that long for long hair, and it would otherwise change in view. */
-  settled() { return Promise.race([Promise.resolve(this.e.hair?.ready?.()).catch(() => {}), new Promise(r => setTimeout(r, 20000))]); }
+  /** Resolves when hair has grown for the present settings, or after a minute: a slow computer needs its time for long hair, and somebody new would otherwise be seen with the hair and beard of the last one. */
+  settled() { return Promise.race([Promise.resolve(this.e.hair?.ready?.()).catch(() => {}), new Promise(r => setTimeout(r, WAIT))]); }
   /** Defaults = the scene's own defaults (own(person), if set, says where they differ for somebody) plus whatever the person brought. */
   rebase(except) { const s = this.state(); if (except) for (const k of except) { if (k in s.p) s.p[k] = this.base.p[k]; else { const [g, n] = k.split(':'); if (n) s[g][n] = this.base[g][n]; } } /* what the visitor has changed meanwhile */ this.origin(s); const V = Object.fromEntries(Object.entries(this.virtual).map(([k, v]) => [k, v.def])); this.base = { p: { ...s.p, ...this.scene, ...this.own?.(this.e.people?.current), ...V }, face: { ...s.face }, body: { ...s.body } }; for (const k in this.moduleDefaults || {}) if (k.startsWith('acting.')) this.base.p[k] = k === 'acting.voice' && this.e.acting?.given || this.moduleDefaults[k]; (this.bases ??= {})[s.person] = this.base; }
   /** Belongs to the person and not to the scene, the acting or the machine? */
