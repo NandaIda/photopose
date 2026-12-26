@@ -22,9 +22,9 @@ const NECK = curve([0, 73, 15, 74.5, 30, 79.5, 45, 87, 60, 97, 72, 108, 84, 121,
 /** Order in which hairs turn grey, 0..1: a hair is white when its rank is below the share of grey. w shifts the odds: +2 = seven times as likely as elsewhere. */
 const logit = p => { p = min(.998, max(.002, p)); return Math.log(p / (1 - p)); };
 const rank = (u, w) => 1 / (1 + (1 - u) / (u + 1e-9) * exp(w));
-/** Where the hairline lies for the settings `hairline` and `temples`: a function from the turn from the front to the angle down from the top of the head (degrees). */
-export function hairline(high, temples = 0) {
-  const h = sat(high), l0 = LINE[h < .5 ? 0 : 1], l1 = LINE[h < .5 ? 1 : 2], t = h < .5 ? h * 2 : h * 2 - 1; return a => { const b = mix(l0(a), l1(a), t); return temples > 0 ? b + min(1.5, temples) * max(mix(l0(0), l1(0), t) + ROUND(a) - b, a > 38 ? 0 : -9) : b; };
+/** Where the hairline lies for the settings `hairline`, `temples` and `peak` (how far it comes down to a point in the middle): a function from the turn from the front to the angle down from the top of the head (degrees). */
+export function hairline(high, temples = 0, peak = 0) {
+  const h = sat(high), l0 = LINE[h < .5 ? 0 : 1], l1 = LINE[h < .5 ? 1 : 2], t = h < .5 ? h * 2 : h * 2 - 1; return a => { const b = mix(l0(a), l1(a), t) + (peak && peak * 6 * exp(-((a / 9) ** 2))); return temples > 0 ? b + min(1.5, temples) * max(mix(l0(0), l1(0), t) + ROUND(a) - b, a > 38 ? 0 : -9) : b; };
 }
 /** Working copy of the mesh for one person. */
 export class Groomer {
@@ -150,8 +150,8 @@ export class Groomer {
   /** Where hair may grow, and how round its line is at the temples: [triangles, temples]. The corners of the forehead came later: people saved before have none there, whatever `temples` says. The styles that came with them (`temples`) always have it there, and start with round temples unless the hairline recedes. */
   ground(S) { const Z = this.zone, t = S.temples || 0, own = SCALP[S.style]?.temples || 0, r = own * (1 - .8 * sm(.45, .85, S.hairline)); return S.corners || own ? [[...Z.scalp, ...Z.corner], S.corners ? t : r + (1.5 - r) * min(1, t / 1.5)] : [Z.scalp, min(1, t)]; }
   /** The hairline of a setting 0..1: inside(x, y, z) = metres inside it at a place on the template, which also leaves turn, angle from the top and distance in `ang`. */
-  _line(high, temples = 0) {
-    const line = hairline(high, temples), ang = [0, 0, 0];
+  _line(high, temples = 0, peak = 0) {
+    const line = hairline(high, temples, peak), ang = [0, 0, 0];
     const at = (x, y, z) => { x -= HC[0]; y -= HC[1]; z -= HC[2]; const r = hypot(x, y, z); ang[0] = Math.atan2(abs(x), z) / DEG; ang[1] = Math.acos(y / r) / DEG; ang[2] = r; };
     const inside = (x, y, z) => { at(x, y, z); const a = ang[0], b = ang[1], h = line(a), g = (line(min(180, a + 1)) - line(max(0, a - 1))) * .5 / max(.3, sin(b * DEG)); return (h - b) * DEG * ang[2] / sqrt(1 + g * g) + .0030 * noise(x * 42 + 17, y * 42, z * 42) + .0024 * noise(x * 110, y * 110, z * 110) + .0014 * noise(x * 300 + 9, y * 300, z * 300); };
     return { at, inside, ang };
@@ -160,7 +160,7 @@ export class Groomer {
   /** S.only: grow just the centre lines of these roots, S.points each (for braids). */
   *scalp(S) {
     const st = SCALP[S.style]; if (!st) return null; if (st.tie) return yield* tied(this, S, st); if (st.plait && !S.only) return yield* plait(this, S, st); const only = S.only, long = max(...st.len) * S.length > .075, sdf = yield* this._sdf(long), R = rng(S.seed || 7), O = this.org, sc = this.sc, K = S.points || st.K;
-    const [zone, round] = this.ground(S), { at, inside, ang } = this._line(S.hairline, round), rdir = [0, 1, 0];
+    const [zone, round] = this.ground(S), { at, inside, ang } = this._line(S.hairline, round, S.peak), rdir = [0, 1, 0];
     const thin = sat(S.thinning), crisp = st.edge || .009, lift0 = st.lift;
     const parted = st.flow === 'part', partX = max(-.05, min(.05, (S.part + (st.part || 0)) * .045)), partAt = z => partX * sm(-.075, -.02, z), extra_ = parted ? 1.5 : st.flow === 'radial' ? 0 : .7;
     const gap = (x, z) => max(parted ? exp(-(((x - partAt(z)) / (st.soft ? .024 : .0065)) ** 2)) * sm(-.055, -.025, z) : 0, exp(-(((x - .006) / .015) ** 2) - ((z + .034) / .017) ** 2)); // where hair falls to several sides the scalp would show: more roots there
