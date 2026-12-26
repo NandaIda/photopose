@@ -147,9 +147,9 @@ export class Groomer {
     const S = US, o = new Uint8Array(S * S * 4), L = ['scalp', 'beard', 'brows'].map(k => this.um[k]), E = this.um.lashes?.a; if (!L.some(Boolean) && !E) return null; for (let i = 0; i < S * S; i++) { let b = 0, g = 128; for (let k = 0; k < 3; k++) { const l = L[k]; if (!l) continue; const v = l.a[i]; o[4 * i + k] = v; if (v > b) { b = v; g = l.o[i]; } } if (E && E[i] > b) { o[4 * i + 2] = E[i]; g = 0; } o[4 * i + 3] = g; } if (E) for (let i = 1; i < S * S - 1; i++) if (!E[i] && (E[i - 1] || E[i + 1] || E[max(0, i - S)] || E[min(S * S - 1, i + S)]) && !(o[4 * i] | o[4 * i + 1] | o[4 * i + 2])) o[4 * i + 3] = 0; /* the edge of the lash line reads as lashes, too */ return { size: S, data: o };
   }
   // ------------------------------------------------------------------ scalp
-  /** The hairline of a setting 0..1: inside(x, y, z) = metres inside it at a place on the template, which also leaves turn, angle from the top and distance in `ang`. */
   /** Where hair may grow. The corners of the forehead came later: people saved before have none there, whatever `temples` says. */
   ground(S) { return S.corners ? [...this.zone.scalp, ...this.zone.corner] : this.zone.scalp; }
+  /** The hairline of a setting 0..1: inside(x, y, z) = metres inside it at a place on the template, which also leaves turn, angle from the top and distance in `ang`. */
   _line(high, temples = 0) {
     const line = hairline(high, temples), ang = [0, 0, 0];
     const at = (x, y, z) => { x -= HC[0]; y -= HC[1]; z -= HC[2]; const r = hypot(x, y, z); ang[0] = Math.atan2(abs(x), z) / DEG; ang[1] = Math.acos(y / r) / DEG; ang[2] = r; };
