@@ -2,7 +2,7 @@
 
 Photoreal people in your browser, and any photo of a face can become one of them. WebGL2 and plain JavaScript modules: no framework, no build step, no server.
 
-**[Try it](https://super3.github.io/photohuman/)** · [30-second demo](docs/media/demo.mp4) · [How a person comes together, 15 seconds](docs/media/layers.mp4)
+**[Try it](https://super3.github.io/photohuman/)** · [30-second demo](https://super3.github.io/photohuman/docs/media/demo.mp4) · [How a person comes together, 15 seconds](https://super3.github.io/photohuman/docs/media/layers.mp4)
 
 ![A smiling woman with long dark hair, gold hoop earrings and a yellow sweater in front of a blurred office, drawn by Photohuman](docs/media/portrait.jpg)
 
