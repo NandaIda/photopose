@@ -147,8 +147,8 @@ export class Groomer {
     const S = US, o = new Uint8Array(S * S * 4), L = ['scalp', 'beard', 'brows'].map(k => this.um[k]), E = this.um.lashes?.a; if (!L.some(Boolean) && !E) return null; for (let i = 0; i < S * S; i++) { let b = 0, g = 128; for (let k = 0; k < 3; k++) { const l = L[k]; if (!l) continue; const v = l.a[i]; o[4 * i + k] = v; if (v > b) { b = v; g = l.o[i]; } } if (E && E[i] > b) { o[4 * i + 2] = E[i]; g = 0; } o[4 * i + 3] = g; } if (E) for (let i = 1; i < S * S - 1; i++) if (!E[i] && (E[i - 1] || E[i + 1] || E[max(0, i - S)] || E[min(S * S - 1, i + S)]) && !(o[4 * i] | o[4 * i + 1] | o[4 * i + 2])) o[4 * i + 3] = 0; /* the edge of the lash line reads as lashes, too */ return { size: S, data: o };
   }
   // ------------------------------------------------------------------ scalp
-  /** Where hair may grow. The corners of the forehead came later: people saved before have none there, whatever `temples` says. */
-  ground(S) { return S.corners ? [...this.zone.scalp, ...this.zone.corner] : this.zone.scalp; }
+  /** Where hair may grow, and how round its line is at the temples: [triangles, temples]. The corners of the forehead came later: people saved before have none there, whatever `temples` says. The styles that came with them (`temples`) always have it there, and start with round temples unless the hairline recedes. */
+  ground(S) { const Z = this.zone, t = S.temples || 0, own = SCALP[S.style]?.temples || 0, r = own * (1 - .8 * sm(.45, .85, S.hairline)); return S.corners || own ? [[...Z.scalp, ...Z.corner], S.corners ? t : r + (1.5 - r) * min(1, t / 1.5)] : [Z.scalp, min(1, t)]; }
   /** The hairline of a setting 0..1: inside(x, y, z) = metres inside it at a place on the template, which also leaves turn, angle from the top and distance in `ang`. */
   _line(high, temples = 0) {
     const line = hairline(high, temples), ang = [0, 0, 0];
@@ -160,11 +160,11 @@ export class Groomer {
   /** S.only: grow just the centre lines of these roots, S.points each (for braids). */
   *scalp(S) {
     const st = SCALP[S.style]; if (!st) return null; if (st.tie) return yield* tied(this, S, st); if (st.plait && !S.only) return yield* plait(this, S, st); const only = S.only, long = max(...st.len) * S.length > .075, sdf = yield* this._sdf(long), R = rng(S.seed || 7), O = this.org, sc = this.sc, K = S.points || st.K;
-    const { at, inside, ang } = this._line(S.hairline, S.temples), rdir = [0, 1, 0];
+    const [zone, round] = this.ground(S), { at, inside, ang } = this._line(S.hairline, round), rdir = [0, 1, 0];
     const thin = sat(S.thinning), crisp = st.edge || .009, lift0 = st.lift;
     const parted = st.flow === 'part', partX = max(-.05, min(.05, (S.part + (st.part || 0)) * .045)), partAt = z => partX * sm(-.075, -.02, z), extra_ = parted ? 1.5 : st.flow === 'radial' ? 0 : .7;
     const gap = (x, z) => max(parted ? exp(-(((x - partAt(z)) / (st.soft ? .024 : .0065)) ** 2)) * sm(-.055, -.025, z) : 0, exp(-(((x - .006) / .015) ** 2) - ((z + .034) / .017) ** 2)); // where hair falls to several sides the scalp would show: more roots there
-    const Q = only || this.roots(this.ground(S), st.per * S.density * (S.budget || 1) * (1 + extra_), (x, y, z) => { const e = inside(x, y, z); if (e < -.004) return 0; const f = pow(sm(-.004, crisp + (long ? 0 : .016 * sm(120, 145, ang[0]) * sm(118, 130, ang[1])), e), 1.35) * mix(.72, 1, sm(.002, .02, e)) * (1 + extra_ * (y > 1.66 ? gap(x, z) : 0)) / (1 + extra_); return f * (1 - thin * .93 * sm(62, 26, ang[1] + (ang[0] > 90 ? 6 : 0) + 7 * noise(x * 50, y * 50, z * 50))); }, R, 110000);
+    const Q = only || this.roots(zone, st.per * S.density * (S.budget || 1) * (1 + extra_), (x, y, z) => { const e = inside(x, y, z); if (e < -.004) return 0; const f = pow(sm(-.004, crisp + (long ? 0 : .016 * sm(120, 145, ang[0]) * sm(118, 130, ang[1])), e), 1.35) * mix(.72, 1, sm(.002, .02, e)) * (1 + extra_ * (y > 1.66 ? gap(x, z) : 0)) / (1 + extra_); return f * (1 - thin * .93 * sm(62, 26, ang[1] + (ang[0] > 90 ? 6 : 0) + 7 * noise(x * 50, y * 50, z * 50))); }, R, 110000);
     yield; const n = Q.n; if (!n) return null; const area = n / (st.per * S.density * (S.budget || 1)) * 1e-4, N1 = only ? n : min(n, max(4, Math.round(area / (st.lock[0] ** 2)))), N2 = only ? n : min(n, max(N1, Math.round(area / (st.tuft[0] ** 2))));
     // sliders -> shape
     const cu = S.curl * 2, f = st.adv < .8 ? cu : max(cu, 0), adv = only ? 1 : st.adv > .97 ? 1 - (1 - st.adv) * min(1, cu) - max(0, cu - 1) * .22 : max(.24, 1 - (1 - st.adv) * (f < 1 ? f : 1 + (f - 1) * .6)), rad = max(1e-5, st.r * (.6 + .4 * f) * (st.adv > .97 ? 1 + max(0, cu - 1) * .8 : 1)), om = sqrt(max(0, 1 - adv * adv)) / rad, wavy = st.wave || st.adv > .8;
