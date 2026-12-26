@@ -132,8 +132,6 @@ button.switch[aria-checked=true]{color:var(--ink)}
 .colorrow label{color:var(--dim)}
 input[type=color]{width:44px;height:28px;padding:0;border:1px solid var(--line);border-radius:7px;background:none;cursor:pointer}
 input[type=color]::-webkit-color-swatch-wrapper{padding:3px}input[type=color]::-webkit-color-swatch{border:0;border-radius:4px}
-.selrow{display:grid;grid-template-columns:96px 1fr;align-items:center}
-.selrow label{color:var(--dim)}
 .sub{display:grid;gap:var(--gap);padding:2px 0 8px}
 .lampdir{display:grid;grid-template-columns:108px 1fr;gap:14px;align-items:center;padding-block:4px 6px}
 .lampdir>div:last-child{display:grid;gap:7px;justify-items:start}

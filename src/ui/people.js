@@ -46,7 +46,7 @@ export function createPeople({ engine: E, store: S, app }) {
   /** Another tab has deleted p: they go here too, as soon as nothing else is going on and somebody looks. */
   if (P) P.lost = async p => {
     while (document.hidden || app.build?.active || app.photo?.busy || app.add?.active) await new Promise(r => setTimeout(r, 500)); await S.idle(); if (!P.list.includes(p) || await P.has(p.id)) return; // brought back there in the meantime
-    const mixed = P.blended?.id === p.id, had = S.unsaved; if (P.current?.id === p.id) await S.person(after(p).id, { history: false }); await P.remove(p.id, { there: true }); if ([...S.past, ...S.future].some(s => s.person === p.id || s.blend?.id === p.id)) S.forget(p.id); else if (mixed) S.save(); const kept = load(); if (!had && kept.person !== p.id && kept.blend?.id !== p.id) S.still(); /* what was saved in the other tab since then stays */ refresh(); toast(`${p.name} was deleted in another tab.`, 6000);
+    const had = S.unsaved; if (P.current?.id === p.id) await S.person(after(p).id, { history: false }); await P.remove(p.id, { there: true }); if ([...S.past, ...S.future].some(s => s.person === p.id)) S.forget(p.id); const kept = load(); if (!had && kept.person !== p.id) S.still(); /* what was saved in the other tab since then stays */ refresh(); toast(`${p.name} was deleted in another tab.`, 6000);
   };
   const refresh = () => { on = undefined; sync(); app.panel?.sync(); }; P?.on?.(refresh);
   return { build, sync, list, refresh, welcome(p) { document.getElementById('tabbody').focus({ preventScroll: true }); toast(`${p?.name || 'The person'} is ready.`); } };

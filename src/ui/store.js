@@ -24,15 +24,15 @@ export class Store {
     if (k in this.virtual) return this.virtual[k].set(v); put(E.params, k, v); if (k === 'envYaw') E.env.yaw = v * Math.PI / 180; else if (k === 'env') { const turn = this.envTurn = (this.envTurn || 0) + 1; this.envBusy = true; E.env.set(v).catch(() => { if (turn === this.envTurn) E.params.env = E.env.cur?.meta?.id ?? E.params.env; /* the place on screen stays the chosen one, so another click tries again */ this.fail?.('That place could not be loaded. Check the connection and try again.'); }).finally(() => { if (turn === this.envTurn) this.envBusy = false; this.emit('env'); }); }
   }
   params() { const p = flat(this.e.params); for (const k in this.virtual) p[k] = this.virtual[k].get(); return p; }
-  state() { const S = this.e.human.sliders; return { person: this.e.people?.current?.id ?? null, blend: this.blendState?.() ?? null, p: this.params(), face: { ...S.face }, body: { ...S.body } }; }
+  state() { const S = this.e.human.sliders; return { person: this.e.people?.current?.id ?? null, p: this.params(), face: { ...S.face }, body: { ...S.body } }; }
   /** Remembers the present state; call before a change, or give it the state from before. Changes to one key during one gesture become one step. */
   mark(key, was) { const now = performance.now(); if (key && this.last && this.last.key === key && (this.last.gesture === this.gesture || now - this.last.t < 700) && !this.future.length) { this.last.t = now; return; } this.last = { key, gesture: this.gesture, t: now }; this.past.push(was || this.state()); if (this.past.length > 120) this.past.shift(); this.future.length = 0; }
   edit(k, v) { if (same(this.get(k), v)) return; this.mark(k); this.raw(k, v); this.emit(k); this.save(); }
   /** Several changes as one step. */
   batch(changes) { this.mark(); for (const [k, v] of Object.entries(changes)) this.raw(k, v); this.emit(); this.save(); }
   async apply(s) {
-    let bad = null; const cur = this.state(), other = this.e.people && s.person && (s.person !== cur.person || this.going); /* also calls off somebody who is still on the way */ if (other) { this.swaps++; this.going = null; this.mine = null; if (!this.e.people.list.some(x => x.id === s.person) && !await this.e.people.restore?.(s.person) /* deleted a moment ago */) { this.wait(false); this.forget(s.person); throw new Error('nobody with this id any more'); } this.wait(true); await this.e.people.load(s.person, { keep: true }).catch(e => { this.wait(false); throw e; }); } if (s.person !== cur.person && this.bases?.[s.person]) this.base = this.bases[s.person]; if (this.applyBlend && JSON.stringify(s.blend ?? null) !== JSON.stringify(this.blendState())) await this.applyBlend(s.blend).catch(e => { bad = e; }); // the rest still counts
-    const now = this.params(); for (const k in s.p) if (!same(now[k], s.p[k])) this.raw(k, s.p[k]); for (const g of ['face', 'body']) for (const k in s[g]) this.raw(`${g}:${k}`, s[g][k]); if (other) { const turn = this.swaps; this.settled().then(() => { if (turn === this.swaps) this.wait(false); }); } /* the next step need not wait for the hair */ this.emit(); for (const k in this.scene) if (k in s.p && !same(this.get(k), s.p[k])) this.raw(k, s.p[k]); /* somebody who comes on screen may get their usual light just now (add.js); a step brings its own */ this.save(); if (bad) throw bad;
+    const cur = this.state(), other = this.e.people && s.person && (s.person !== cur.person || this.going); /* also calls off somebody who is still on the way */ if (other) { this.swaps++; this.going = null; this.mine = null; if (!this.e.people.list.some(x => x.id === s.person) && !await this.e.people.restore?.(s.person) /* deleted a moment ago */) { this.wait(false); this.forget(s.person); throw new Error('nobody with this id any more'); } this.wait(true); await this.e.people.load(s.person, { keep: true }).catch(e => { this.wait(false); throw e; }); } if (s.person !== cur.person && this.bases?.[s.person]) this.base = this.bases[s.person];
+    const now = this.params(); for (const k in s.p) if (!same(now[k], s.p[k])) this.raw(k, s.p[k]); for (const g of ['face', 'body']) for (const k in s[g]) this.raw(`${g}:${k}`, s[g][k]); if (other) { const turn = this.swaps; this.settled().then(() => { if (turn === this.swaps) this.wait(false); }); } /* the next step need not wait for the hair */ this.emit(); for (const k in this.scene) if (k in s.p && !same(this.get(k), s.p[k])) this.raw(k, s.p[k]); /* somebody who comes on screen may get their usual light just now (add.js); a step brings its own */ this.save();
   }
   step(from, to) {
     this.busy = this.busy.then(async () => {
@@ -59,7 +59,7 @@ export class Store {
     if (now()) { this.emit(); this.save(); } return out;
   }
   /** Drops every step that needs a person who no longer exists. */
-  forget(id) { const f = a => { const b = a.filter(s => s.person !== id && s.blend?.id !== id); a.length = 0; a.push(...b); }; f(this.past); f(this.future); delete this.bases?.[id]; this.emit(); this.save(); }
+  forget(id) { const f = a => { const b = a.filter(s => s.person !== id); a.length = 0; a.push(...b); }; f(this.past); f(this.future); delete this.bases?.[id]; this.emit(); this.save(); }
   /** Resolves when no person and no place is on the way any more; whoever borrows the picture for a while waits for this first. */
   async idle(max = 25000) { const t = performance.now(), busy = () => (this.going || this.hold || this.envBusy) && performance.now() - t < max; do { while (busy()) await new Promise(r => setTimeout(r, 60)); await this.e.alone(() => {}); /* somebody's small portrait may be in the making, and somebody else may be chosen meanwhile */ } while (busy()); }
   /** Holds the last picture while the parts of another person come together. */
@@ -82,10 +82,10 @@ export class Store {
   reset(keys) { const c = {}; for (const k of keys) if (this.changed(k)) c[k] = this.def(k); if (Object.keys(c).length) this.batch(c); }
 
   /** Compact form: only what differs from the defaults; the scene also where it differs from the usual one, because the text may go on top of somebody else. */
-  export() { const s = this.state(), o = { app: 'Photohuman', v: 1, person: s.person, p: {}, face: {}, body: {} }; if (s.blend) o.blend = s.blend; for (const g of ['p', 'face', 'body']) for (const k in s[g]) if (!same(s[g][k], this.base[g][k]) || (g === 'p' && k in this.scene && !same(s.p[k], this.scene[k]))) o[g][k] = s[g][k]; return o; }
+  export() { const s = this.state(), o = { app: 'Photohuman', v: 1, person: s.person, p: {}, face: {}, body: {} }; for (const g of ['p', 'face', 'body']) for (const k in s[g]) if (!same(s[g][k], this.base[g][k]) || (g === 'p' && k in this.scene && !same(s.p[k], this.scene[k]))) o[g][k] = s[g][k]; return o; }
   /** The person on screen is being deleted and `id` comes next. Written down at once, with the scene and nothing of the person, because the page may close before the next one is there. leave() ends it. */
   leave(id) {
-    this.frozen = null; if (!id) return; const { blend, p, ...o } = this.full(), own = this.own?.(this.e.people?.current) || {}, q = {}; for (const k in p) if (!this.personal(k) && !(k in own && same(own[k], p[k]))) q[k] = p[k];
+    this.frozen = null; if (!id) return; const { p, ...o } = this.full(), own = this.own?.(this.e.people?.current) || {}, q = {}; for (const k in p) if (!this.personal(k) && !(k in own && same(own[k], p[k]))) q[k] = p[k];
     this.frozen = { ...o, person: id, p: q, face: {}, body: {} }; if (this.due()) this.flush();
   }
   /** Applies a saved or pasted form. Unknown keys, unknown choices and values of the wrong kind are ignored. Returns how many were used. */
@@ -94,7 +94,7 @@ export class Store {
     for (const k in o.p || {}) if (Object.hasOwn(now, k) && !SCENE_SKIP.has(k.split('.')[0]) && ok(now[k], o.p[k])) { let v = this.renamed?.[k]?.[o.p[k]] ?? o.p[k]; if (O[k] && !O[k].has(v)) continue; const r = R[k]; if (r && typeof v === 'number' && r.min != null) v = clamp(v, r.min, r.max); this.raw(k, v); n++; }
     for (const g of ['face', 'body']) for (const k in o[g] || {}) if (Number.isFinite(o[g][k])) { this.raw(`${g}:${k}`, clamp(o[g][k], -1.5, 1.5)); n++; } return n;
   }
-  async paste(text) { let o; try { o = JSON.parse(text); } catch { throw new Error('This is not a Photohuman settings text.'); } if (!o || typeof o !== 'object' || !(o.p || o.face || o.body || o.person)) throw new Error('This is not a Photohuman settings text.'); this.mark(); const c = {}; for (const k in this.base.p) c[k] = this.base.p[k]; if (o.person && this.e.people?.list.some(x => x.id === o.person)) { await this.person(o.person, { history: false }); this.plain(); } for (const k in c) if (k in this.base.p && !same(this.get(k), this.base.p[k])) this.raw(k, this.base.p[k]); let bad = null; await this.applyBlend?.(o.blend || null).catch(e => { bad = e; }); this.import(o); this.emit(); this.save(); if (bad) throw new Error('The settings were applied, but the person to blend with could not be loaded.', { cause: bad }); }
+  async paste(text) { let o; try { o = JSON.parse(text); } catch { throw new Error('This is not a Photohuman settings text.'); } if (!o || typeof o !== 'object' || !(o.p || o.face || o.body || o.person)) throw new Error('This is not a Photohuman settings text.'); this.mark(); const c = {}; for (const k in this.base.p) c[k] = this.base.p[k]; if (o.person && this.e.people?.list.some(x => x.id === o.person)) { await this.person(o.person, { history: false }); this.plain(); } for (const k in c) if (k in this.base.p && !same(this.get(k), this.base.p[k])) this.raw(k, this.base.p[k]); this.import(o); this.emit(); this.save(); }
   full() { return this.frozen || { ...this.export(), ...this.extra() }; } // frozen during the build-up, which borrows the lights
   /** There is something to write, when the page closes at the latest. */
   due() { return this.unsaved ||= !this.muted && !(this.guard && !this.past.length); }
