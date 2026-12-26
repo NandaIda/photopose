@@ -4,8 +4,6 @@ Photoreal people in your browser, and any photo of a face can become one of them
 
 [![Try it in your browser: a smiling woman with long dark hair, gold hoop earrings and a yellow sweater in front of a blurred office, drawn by Photohuman](docs/media/portrait.jpg)](https://super3.github.io/photohuman/)
 
-Everyone in these pictures is made up. They were recorded frame by frame from the app, so they don't show its speed.
-
 ## What it does
 
 - **Add any photo.** Google's GNM head model fits itself to the face, and skin, hair, beard, brows, glasses and earrings are matched to the picture. It all happens on the device; the photo is never uploaded.
@@ -14,10 +12,6 @@ Everyone in these pictures is made up. They were recorded frame by frame from th
 - **Change everything.** Face, body, skin, eyes, 17 hair styles, clothes, glasses, earrings, and ten places to stand in, each with its own light.
 - **Render photo.** Averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
 
-| Demo, 30 seconds | How a person comes together, 15 seconds |
-|---|---|
-| [![Play the demo: a man made from a photo says a typed line](docs/media/demo.jpg)](https://super3.github.io/photohuman/docs/media/demo.mp4) | [![Play the layers: base mesh, fitted shape, skin relief, skin, eyes, hair, clothing, light](docs/media/layers.jpg)](https://super3.github.io/photohuman/docs/media/layers.mp4) |
-
 | From a photo | Everyone has their own build |
 |---|---|
 | ![A made-up test photo and the person made from it](docs/media/from-photo.jpg) | ![Six people of different heights and builds side by side](docs/media/cast.jpg) |
@@ -25,6 +19,12 @@ Everyone in these pictures is made up. They were recorded frame by frame from th
 | Hair and earrings that move | Clothes that swing and fold |
 |---|---|
 | ![The app with a red-haired woman, a ponytail and gold hoops, beside the clothes settings](docs/media/app.jpg) | ![A man in a yellow hoodie raising both arms, the fabric pulled into folds](docs/media/clothes.jpg) |
+
+## Demo videos
+
+| The app in 30 seconds | How a person comes together in 15 seconds |
+|---|---|
+| [![Play the demo: it opens with Samuel, who turns to you and smiles](docs/media/demo.jpg)](https://super3.github.io/photohuman/docs/media/demo.mp4) | [![Play the layers: base mesh, fitted shape, skin relief, skin, eyes, hair, clothing, light](docs/media/layers.jpg)](https://super3.github.io/photohuman/docs/media/layers.mp4) |
 
 ## Run it
 
