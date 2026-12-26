@@ -23,7 +23,7 @@ export function bareOf({ M, L, c }, sk, scalp, fore) {
 /** Where strands part that fall to both sides: left of it they lean one way, right of it the other. Beside the parting strands rise a little before they fall, so several places fit about as well: the middle of them. at: metres to the person's left, sure: 0..1, how well both sides keep to it. */
 function splitOf(slant, full) {
   const N = slant.length, sum = (v, a, b) => { let s = 0; for (let i = a; i < b; i++) s += v[i]; return s; }, all = []; for (let k = 3; k <= N - 3; k++) all.push({ k, e: sum(slant, k, N) - sum(slant, 0, k), sure: min(-sum(slant, 0, k) / (sum(full, 0, k) + 1e-6), sum(slant, k, N) / (sum(full, k, N) + 1e-6)) });
-  const top = max(...all.map(a => a.e)), near = all.filter(a => a.e > .9 * top); return { at: (near[0].k + near[near.length - 1].k) * .004 - .06, sure: r2(max(0, near.reduce((s, a) => s + a.sure, 0) / near.length)) };
+  const top = max(...all.map(a => a.e)), near = all.filter(a => a.e > .9 * top); if (!near.length) return { at: 0, sure: 0 }; return { at: (near[0].k + near[near.length - 1].k) * .004 - .06, sure: r2(max(0, near.reduce((s, a) => s + a.sure, 0) / near.length)) };
 }
 const TIES = [15, 30, 45, 60, 75, 90, 105];
 /** Compares the direction of the strands with hair combed to a tie at several heights (degrees from the top of the head, straight back over it) and with hair that hangs or is brushed down: 1 = runs exactly so, -1 = across. `top`: over the forehead, `side`: over the temples. */
