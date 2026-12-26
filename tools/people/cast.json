@@ -855,7 +855,8 @@
     "style": "short",
     "melanin": 0.93,
     "redness": 0.15,
-    "grey": 0.05
+    "grey": 0.05,
+    "density": 1.3
    },
    "beard": {
     "style": "none"
