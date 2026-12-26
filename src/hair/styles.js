@@ -1,7 +1,7 @@
 // Hair styles as plain numbers. Lengths in metres. groom.js turns one of these plus the user's sliders into strands.
 // len: [top, sides, back]; flow: how it is combed; lift: angle away from the skin (radians); r / adv: curl radius and how much of the
 // strand length moves forward (1 = straight, .3 = tight spring); coh: neighbours curl together; lock / tuft: big and small clumps {size, pull at the tip};
-// ears: the style hides them (the photo matcher asks);
+// ears: the style hides them (the photo matcher asks), and hair passes over them in one line;
 // vol: thickness of the layer hair builds up as it lies on the head; bend: distance over which a strand can turn; fall: how soon gravity wins.
 export const SCALP = {
   bald: null,
