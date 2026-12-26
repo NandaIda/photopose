@@ -14,7 +14,7 @@ function draw(id, cast) {
 export function invent(id, cast, names) {
   const d = draw(id, cast), { r, from, man } = d, P = from.params, u = (a, b) => a + (b - a) * r(), one = L => L[r() * L.length | 0], n2 = v => Math.round(v * 100) / 100, some = p => r() < p;
   const g = s => { let x = 0; for (let i = 0; i < 6; i++) x += r(); return (x - 3) / .707 * s; }, lim = (v, m = .85) => n2(Math.max(-m, Math.min(m, v))), build = g(.5), strong = g(.35); // neighbouring sliders lean the same way, so results stay believable
-  const face = {}, body = {}; for (const n of names.face) face[n] = lim(g(.38) + (n === 'masculine' ? (man ? .25 : -.4) + strong * .5 : /^(browRidge|jawWidth|chinWidth)$/.test(n) ? (man ? .05 : -.18) + strong * .4 : /^(cheeks|faceWidth)$/.test(n) ? build * .5 : 0));
+  const face = {}, body = {}; for (const n of names.face) face[n] = lim(g(/^(ear|noseTurn)/.test(n) ? .16 : .38) + (n === 'masculine' ? (man ? .25 : -.4) + strong * .5 : /^(browRidge|jawWidth|chinWidth)$/.test(n) ? (man ? .05 : -.18) + strong * .4 : /^(cheeks|faceWidth)$/.test(n) ? build * .5 : 0));
   for (const n of names.body) body[n] = lim(n === 'figure' ? man ? 1 : -1 : n === 'height' ? (man ? .22 : -.24) + g(.26) : g(.14) + (n === 'weight' ? build : n === 'muscle' ? (man ? .15 : -.05) + strong * .6 : n === 'bust' ? man ? .02 : .2 + build * .4 : /^(waist|hips|neckSize|arms|legs|chest)$/.test(n) ? build * .35 : n === 'shoulders' ? strong * .3 : 0), n === 'figure' ? 1 : .85);
   // hair: no lighter than goes with the skin; gray comes with age
   const m = P.hair.melanin, coily = P.hair.style === 'coils', light = m < .7, age = from.age || 35, melanin = n2(light ? u(.18, .9) : u(Math.max(.72, m - .15), 1)), grey = n2(age > 55 ? u(.25, .95) : age > 40 ? u(0, .4) : 0);
@@ -26,7 +26,7 @@ export function invent(id, cast, names) {
     id, name: 'Random', random: true, from: from.id, with: d.with.id, share: n2(u(.2, .65)), voice: one(man ? ['easton', 'preston', 'hugh', 'spencer'] : ['harper', 'zoey', 'delia', 'maeve']), params: {
       hair, beard, brows: { ...P.brows, grey: n2(grey * .4), thickness: n2(Math.max(.25, Math.min(.95, (P.brows.thickness ?? .5) + g(.14)))) }, ...(P.lashes ? { lashes: { ...P.lashes } } : {}),
       eyes: { ...P.eyes, color: one(light && melanin < .8 ? ['blue', 'greyblue', 'grey', 'green', 'hazel', 'amber', 'brown'] : light ? ['brown', 'hazel', 'darkbrown', 'green', 'greyblue'] : ['darkbrown', 'darkbrown', 'brown']) },
-      skin: { ...P.skin, tone: lim((P.skin.tone || 0) + g(.13)), warmth: lim((P.skin.warmth || 0) + g(.13)), ...(light && some(.35) ? { freckles: n2(u(.15, .7)) } : {}) },
+      skin: { ...P.skin, tone: lim((P.skin.tone || 0) + g(.13)), warmth: lim((P.skin.warmth || 0) + g(.13)), ...(light && some(.35) ? { freckles: n2(u(.1, .4)) } : {}) },
       clothes: { top: one(['tee', 'sweatshirt', 'turtleneck', 'shirt', 'hoodie']), topColor: one(SHADES) }, glasses: glasses ? { style: one(['round', 'rectangle', 'square', 'browline', 'aviator', 'halfrim', ...(man ? [] : ['cateye'])]), color: one(['black', 'tortoise', 'silver', 'gold']) } : { style: 'none' }, earrings: rings ? { style: one(man ? ['ball', 'huggie'] : ['ball', 'stone', 'pearl', 'huggie', 'hoop', 'drop']), metal: one(['gold', 'silver']) } : { style: 'none' }, face, body,
     },
   };
