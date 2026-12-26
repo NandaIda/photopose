@@ -442,8 +442,8 @@
    },
    "brows": {
     "thickness": 0.33,
-    "density": 0.13,
-    "shade": -0.3,
+    "density": 0.25,
+    "shade": 0,
     "height": 0.02,
     "arch": 0.24,
     "grey": 0.5
