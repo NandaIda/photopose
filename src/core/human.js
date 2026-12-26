@@ -8,7 +8,7 @@ export function unpack(meta, buf) {
   const o = {}; for (const [k, a] of Object.entries(meta.arrays)) { const n = a.shape.reduce((x, y) => x * y, 1), r = new T[a.dtype](buf, a.off, n); if (a.scale) { const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = r[i] * a.scale; o[k] = f; } else o[k] = r; } return o;
 }
 /** The feet stay where they stand while the hips move; what lies between goes along the more, the higher it is. y: height at rest, i and w: joints and weights. Gives what to add to the matrix of the joints. */
-export const STAND = `uniform mat4 uJ[16],uStand; uniform vec2 uLegs; mat4 stand(float y,uvec4 i,vec4 w){return (1.-clamp((y-uLegs.x)*uLegs.y,0.,1.))*dot(w,vec4(equal(i,uvec4(0))))*(uStand-uJ[0]);}\n`;
+export const STAND = `uniform mat4 uJ[16]; uniform vec2 uLegs; mat4 stand(float y,uvec4 i,vec4 w){return (1.-clamp((y-uLegs.x)*uLegs.y,0.,1.))*dot(w,vec4(equal(i,uvec4(0))))*(mat4(1.)-uJ[0]);}\n`;
 const FS_SKIN = `uniform sampler2D tRest,tWgt; uniform usampler2D tIdx; uniform vec3 uHand; out vec4 o; ${STAND}
 #ifdef CLOTH
 uniform usampler2D tCarry; uniform sampler2D tOff; uniform vec3 uCarry;   /* a top that moves: see src/cloth/sheet.js */
@@ -39,7 +39,7 @@ export class Human {
     this.sliders = { face: Object.fromEntries(m.faceSliders.map(n => [n, 0])), body: Object.fromEntries(m.bodySliders.map(n => [n, 0])) };
     this.expr = new Float32Array(68); this.exprIndex = Object.fromEntries(m.expressions.map((n, i) => [n, i])); this.jointIndex = Object.fromEntries(m.joints.map((n, i) => [n, i]));
     this.pose = new Float32Array(48);        // axis-angle per joint, in rest (world-aligned) axes
-    this.stand = ident(); this.standLast = ident(); this.turned = 0; /* the feet: they only turn, about the middle of the body */ this.root = [0, 0, 0]; this.fingers = new Float32Array(2);   // extra closing of the left and right hand, -1 open … 0 at ease … 1 half shut
+    this.root = [0, 0, 0]; this.fingers = new Float32Array(2);   // extra closing of the left and right hand, -1 open … 0 at ease … 1 half shut
     this.extras = [];                        // garments, see addGeometry
     this.capacity = W * 256;
     this.rest = new Float32Array(this.capacity * 3); this.cur = new Float32Array(this.capacity * 4); this.joints = a.joints.slice(); this.eyes = m.eyes.map(e => e.slice());
@@ -139,17 +139,17 @@ export class Human {
     const gl = this.gl, h = Math.ceil(n / W); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, h, gl.RGBA, gl.FLOAT, cur.subarray(0, h * W * 4));
   }
   /** What a shader needs to put a point at rest where the skeleton takes it, now or one frame ago. */
-  bones(last) { return { uJ: last ? this.Jlast : this.Jflat, uStand: last ? this.standLast : this.stand, uLegs: [.08, 1 / (this.joints[1] - .08)] }; }
+  bones(last) { return { uJ: last ? this.Jlast : this.Jflat, uLegs: [.08, 1 / (this.joints[1] - .08)] }; }
   _rig() {
     const P = this.meta.parents, p = this.joints; const L = new Float32Array(16); this.prevHead.set(this.head);
     for (let j = 0; j < 16; j++) { rotAbout(this.pose.subarray(j * 3, j * 3 + 3), p.subarray(j * 3, j * 3 + 3), L); if (P[j] < 0) { this.J[j].set(L); this.J[j][12] += this.root[0]; this.J[j][13] += this.root[1]; this.J[j][14] += this.root[2]; } else mul(this.J[P[j]], L, this.J[j]); this.Jflat.set(this.J[j], j * 16); }
-    rotAbout([0, this.turned, 0], p.subarray(0, 3), this.stand); this.head.set(this.J[5]);
+    this.head.set(this.J[5]);
   }
   /** Call once per frame after changing expr / pose / sliders. dt: seconds since the last call. */
   update(dt = 0) {
-    if (this.dirtyShape) this.shape(); this._express(); this.Jlast.set(this.Jflat); this.standLast.set(this.stand); this._rig(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, ...this.bones(), uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };
+    if (this.dirtyShape) this.shape(); this._express(); this.Jlast.set(this.Jflat); this._rig(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, ...this.bones(), uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };
     fullscreen(gl, this.pSkin, this.rtPos[this.flip], U, vp);
-    if (this.first) { fullscreen(gl, this.pSkin, this.rtPos[this.flip ^ 1], U, vp); this.prevHead.set(this.head); this.Jlast.set(this.Jflat); this.standLast.set(this.stand); this.first = false; }
+    if (this.first) { fullscreen(gl, this.pSkin, this.rtPos[this.flip ^ 1], U, vp); this.prevHead.set(this.head); this.Jlast.set(this.Jflat); this.first = false; }
     const c = this.cloth; if (c) { c.update(dt); c.carry(u => fullscreen(gl, this.pCloth, this.rtPos[this.flip], { ...U, ...u }, [0, c.tCarry.y0, W, c.tCarry.rows])); }
     this.normals(0, h);
   }
