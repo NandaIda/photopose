@@ -47,7 +47,7 @@ export class Store {
 
   /** Settings that belong to a person (skin, hair ...) go back to the module's defaults before a new person's own are applied. */
   async person(id, { history = true } = {}) {
-    if (history) this.mark(); const step = history && this.past.at(-1); try { await this.swap(() => this.e.people.load(id), id); } catch (e) { if (step && this.past.at(-1) === step) this.past.pop(); this.emit(); throw e; } // a person who did not load is no step
+    const again = this.going && this.opened && this.past.at(-1) === this.opened; /* another choice before the last one could be seen: still the same step */ if (history && !again) this.mark(); const step = this.opened = history && this.past.at(-1); try { await this.swap(() => this.e.people.load(id), id); } catch (e) { if (step && this.past.at(-1) === step && step.person === this.e.people.current?.id) this.past.pop(); this.emit(); throw e; } // a person who did not load is no step
   }
   /** Shows a person made by a long job. Undo goes back to whoever was there when it began; a job that fails leaves no trace. */
   async adopt(make) { const s = this.state(), e = await this.swap(make); this.past.push(s); this.future.length = 0; this.last = null; this.emit(); return e; }
@@ -67,7 +67,7 @@ export class Store {
   /** Resolves when hair has grown for the present settings, or after 20 seconds: a slow computer needs that long for long hair, and it would otherwise change in view. */
   settled() { return Promise.race([Promise.resolve(this.e.hair?.ready?.()).catch(() => {}), new Promise(r => setTimeout(r, 20000))]); }
   /** Defaults = the scene's own defaults (own(person), if set, says where they differ for somebody) plus whatever the person brought. */
-  rebase(except) { const s = this.state(); if (except) for (const k of except) { if (k in s.p) s.p[k] = this.base.p[k]; else { const [g, n] = k.split(':'); if (n) s[g][n] = this.base[g][n]; } } /* what the visitor has changed meanwhile */ this.origin(s); const V = Object.fromEntries(Object.entries(this.virtual).map(([k, v]) => [k, v.def])); this.base = { p: { ...s.p, ...this.scene, ...this.own?.(this.e.people?.current), ...V }, face: { ...s.face }, body: { ...s.body } }; for (const k in this.moduleDefaults || {}) if (k.startsWith('acting.') && k !== 'acting.voice') this.base.p[k] = this.moduleDefaults[k]; (this.bases ??= {})[s.person] = this.base; }
+  rebase(except) { const s = this.state(); if (except) for (const k of except) { if (k in s.p) s.p[k] = this.base.p[k]; else { const [g, n] = k.split(':'); if (n) s[g][n] = this.base[g][n]; } } /* what the visitor has changed meanwhile */ this.origin(s); const V = Object.fromEntries(Object.entries(this.virtual).map(([k, v]) => [k, v.def])); this.base = { p: { ...s.p, ...this.scene, ...this.own?.(this.e.people?.current), ...V }, face: { ...s.face }, body: { ...s.body } }; for (const k in this.moduleDefaults || {}) if (k.startsWith('acting.')) this.base.p[k] = k === 'acting.voice' && this.e.acting?.given || this.moduleDefaults[k]; (this.bases ??= {})[s.person] = this.base; }
   /** Belongs to the person and not to the scene, the acting or the machine? */
   personal(k) { return !(k in this.virtual) && !this.sceneTop.has(k.split('.')[0]) && !k.startsWith('acting.') && k !== 'clothes.moving'; }
   /** Somebody from a photo comes back with what the visitor changed on them; their defaults stay what was read from the photo. s: a state, set to those values. */

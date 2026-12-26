@@ -7,7 +7,7 @@ import { Shelf } from './photo/shelf.js';
 import { invent, isRandom, newId } from './random.js';
 const KEEP = 3; // people whose textures stay on the GPU
 export async function create(engine) {
-  const base = engine.base + 'people/', gl = engine.gl, H = engine.human, shelf = new Shelf(), cache = new Map(), ears = [], gone = new Map(), others = k => (engine.moduleOrder || []).filter(x => x !== 'people' && engine[x]?.setPerson);
+  const base = engine.base + 'people/', gl = engine.gl, H = engine.human, shelf = new Shelf(), cache = new Map(), ears = [], gone = new Map(), others = () => (engine.moduleOrder || []).filter(x => x !== 'people' && engine[x]?.setPerson).sort((a, b) => (b === 'acting') - (a === 'acting')); /* acting first: nobody shows up with the last one's voice while the clothes are still on their way */
   const mine = shelf.cards(), [list, first] = await Promise.all([download(base + 'index.json', r => r.json()), Promise.race([mine, new Promise(r => setTimeout(r, 1200, null))])]); let late = null;
   const cast = () => list.filter(x => !x.local), seen = new Map();
   const find = id => list.find(x => x.id === id) || (isRandom(id) && cast().length ? seen.get(id) || (seen.set(id, invent(id, cast(), { face: H.meta.faceSliders, body: H.meta.bodySliders })), seen.get(id)) : undefined);
@@ -19,10 +19,12 @@ export async function create(engine) {
     if (e.random) return made(e); let p = cache.get(e.id); if (p) cache.delete(e.id); else p = (e.local ? local(e) : shipped(e)).catch(x => { cache.delete(e.id); throw x; }); cache.set(e.id, p); return p;   // most recently used last
   };
   const shipped = async e => {
-    const [shape, albedo, relief] = await Promise.all([form(e), imageTexture(gl, base + e.albedo, { srgb: true, aniso: 8 }), imageTexture(gl, base + e.relief, { aniso: 8 })]);
-    return { ...e, ...shape, tex: { albedo, relief } };
+    const [body, albedo, relief] = await Promise.all([form(e), imageTexture(gl, base + e.albedo, { srgb: true, aniso: 8 }), imageTexture(gl, base + e.relief, { aniso: 8 })]);
+    return { ...e, ...body, tex: { albedo, relief } };
   };
-  const form = async e => {
+  /** The shape of one of the cast; kept, as random people need two each time. */
+  const form = e => { let p = forms.get(e.id); if (!p) forms.set(e.id, p = shape(e).catch(x => { forms.delete(e.id); throw x; })); return p; }, forms = new Map();
+  const shape = async e => {
     const buf = await fetchBytes(base + e.mesh), n = H.nBody * 3, q = new Int16Array(buf, 0, n), o = Math.ceil(n * 2 / 4) * 4, f = new Float32Array(buf, o, 56), b = new Float32Array(n); for (let i = 0; i < n; i++) b[i] = q[i] * e.scale;
     return { base: b, joints: f.slice(0, 48), eyes: [Array.from(f.slice(48, 52)), Array.from(f.slice(52, 56))] };
   };
