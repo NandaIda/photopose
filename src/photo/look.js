@@ -177,7 +177,7 @@ function partOf(q) {
 /** guessLook(photo, fit, masks, skin, rig) -> Look: the same keys as `params` in assets/people/index.json, plus `measured` and `notes`. */
 export function guessLook(photo, fit, masks, skin, rig, p = patchOf(photo, fit, masks, rig)) {
   const sk = skinOf(p), notes = [], out = { hair: { style: 'short' }, beard: { style: 'none' }, skin: { shine: .65 }, brows: {}, eyes: {}, clothes: {}, notes, measured: {} }, X = out.measured; if (!sk) { notes.push('Hair and beard could not be measured in this light.'); return out; }
-  const tone = skin?.gauge || skin?.tone || (t => sk.rgb.map((v, i) => v * t / lum(...sk.rgb) * [1.1, .98, .9][i]))(.28), k = sk.rgb.map((v, i) => max(v / max(tone[i], .004), .02)); X.light = k; const H = hairOf(p, sk, k), D = detailOf(p); X.cover = r2(H.cover); X.area = H.area; X.hat = H.hat; X.otherIsHair = !!H.otherIsHair; X.bald = H.bald; X.line = H.line; X.fringe = H.fringe;
+  const tone = skin?.gauge || skin?.tone || (t => sk.rgb.map((v, i) => v * t / lum(...sk.rgb) * [1.1, .98, .9][i]))(.28), k = sk.rgb.map((v, i) => max(v / max(tone[i], .004), .02)); { const f = max(1, k[2] / k[0] / 1.3) ** ss(.8, .97, sk.rgb[0]); k[0] *= f ** .6; k[2] /= f ** .4; } /* skin that is nearly white in the photo has lost its red, which looks like blue light and made white hair blond */ X.light = k; const H = hairOf(p, sk, k), D = detailOf(p); X.cover = r2(H.cover); X.area = H.area; X.hat = H.hat; X.otherIsHair = !!H.otherIsHair; X.bald = H.bald; X.line = H.line; X.fringe = H.fringe;
   // hair
   if (H.bald) out.hair = { style: 'bald' }; else {
     const chinY = p.pr(chinPoint(fit, rig))[1]; X.below = H.low < 0 ? -.1 : ((p.box[1] + H.low / p.s) - chinY) / p.ppm; X.cut = H.cut;
