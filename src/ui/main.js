@@ -1,6 +1,6 @@
 // Boot and main loop: loading screen, engine, panel, bar over the picture, saving, errors.
 import { h, icon, toast, modal, typing, calm, clamp, quarters } from './dom.js';
-import { Store, flat, load } from './store.js';
+import { Store, flat, load, WAIT } from './store.js';
 import { CameraRig } from './camera.js';
 import { Quality } from './quality.js';
 import { createLayout, SHEET } from './layout.js';
@@ -23,7 +23,7 @@ function report(e) { console.error(e); const r = REASON[e?.message]; if (r) retu
 
 const PART = { people: 'The people', skin: 'The skin', eyes: 'The eyes', hair: 'The hair', clothes: 'The clothes', glasses: 'The glasses', earrings: 'The earrings', acting: 'Movement and speech' };
 /** One sentence about what did not arrive at the start, or ''. */
-function missing(E) { const F = E.failed || {}, L = Object.keys(PART).filter(k => F[k]).map((k, i) => i ? PART[k][0].toLowerCase() + PART[k].slice(1) : PART[k]), P = E.people, w = F.person && (P?.list.find(x => x.id === F.person.id)?.name || 'This person'); return w && P.current ? `${w} could not be loaded, so this is ${P.current.name}.` : L.length ? `${L.length > 1 ? L.slice(0, -1).join(', ') + ' and ' + L.at(-1) : L[0]} could not be loaded.` : ''; }
+function missing(E) { const F = E.failed || {}, L = Object.keys(PART).filter(k => F[k]).map((k, i) => i ? PART[k][0].toLowerCase() + PART[k].slice(1) : PART[k]), P = E.people, w = F.person && (P?.find(F.person.id)?.name || 'This person'); return w && P.current ? `${w} could not be loaded, so this is ${P.current.name}.` : L.length ? `${L.length > 1 ? L.slice(0, -1).join(', ') + ' and ' + L.at(-1) : L[0]} could not be loaded.` : ''; }
 /** Somebody from a photo was shown last time and is not on the list now: browsers clear old storage by themselves, or cannot read it just now. */
 function strayed(E, id) { const P = E.people; return !/^my-/.test(id || '') || !P?.current || P.list.some(x => x.id === id) ? '' : P.unread ? `People made from photos could not be read just now, so this is ${P.current.name}.` : `The person made from your photo is no longer stored in this browser, so this is ${P.current.name}.`; }
 
@@ -74,7 +74,7 @@ async function start(data = {}) {
   /** A surface whose shader does not compile on this graphics chip is left out, so the rest of the person still shows. */
   function drop(e) { const t = e?.message || ''; if (/Shader skin wire/.test(t)) { E.noWire = true; E.params.layers.wire = 0; return true; } const n = e?.owner || /Shader ([a-z]+)/i.exec(t)?.[1], L = n ? E.materials.filter(x => x.name.split(' ')[0] === n) : []; if (!L.length) return false; console.warn(`left out: ${n}`); for (const m of L) E.removeMaterial(m); if (n === 'glasses') { E.params.glasses.style = 'none'; S.save(); toast('Glasses cannot be shown on this device.'); } if (n === 'earrings') { E.params.earrings.style = 'none'; S.save(); toast('Earrings cannot be shown on this device.'); } if (n === 'hair') E.hairVolume.on = false; if (n === 'skin') import('../materials/clay.js').then(c => E.addMaterial(c.createClay(E, ['skinHead', 'skinBody']))); return true; }
   function loop(now) {
-    if (stopped) return; requestAnimationFrame(loop); if (document.hidden || !on || photo.busy || app.paused) { last = 0; quality.gap(); return; } if (S.hold && now - S.hold < 22000) { last = 0; quality.gap(); layout.tick(); return; } if (pace && now - last < pace) return; const dt = last ? Math.min((now - last) / 1000, pace ? .4 : .1) : 1 / 60; last = now;
+    if (stopped) return; requestAnimationFrame(loop); if (document.hidden || !on || photo.busy || app.paused) { last = 0; quality.gap(); return; } if (S.hold && now - S.hold < WAIT + 2000) { last = 0; quality.gap(); layout.tick(); return; } if (pace && now - last < pace) return; const dt = last ? Math.min((now - last) / 1000, pace ? .4 : .1) : 1 / 60; last = now;
     if (E.gl.isContextLost()) return; try { layout.tick(); build.step(dt); rig.update(dt); if (E.taken) quality.gap(); /* the picture stands still: a new size now would leave it black */ else { layout.fit(); quality.begin(); } E.render(dt); quality.end(); bad = 0; } catch (e) { quality.end(); if (!bad++) console.warn(e); if (bad > 3 && (drop(e) || /^render target/.test(e.message) && quality.less())) bad = 0; if (bad > 20) { stopped = true; return report(e); } return; }
     quality.tick(now); if (++frames === (fixed ? 3 : 8)) { progress(1); $('load').classList.add('gone'); fail.t = setTimeout(() => { $('load').hidden = true; }, 700); S.muted = false; window.ready = true; if (!lost) S.stored(); /* a change made right before the page closed last time may have missed the person's card */ if (lost) toast(lost, 45000, { label: 'Reload', run: () => location.reload() }); else if (away) { toast(away, 12000); S.save(); } if (Q.has('build')) build.play(Q.get('build') || 0); }
     if (now - ui > 180) { ui = now; if (!build.active) panel.sync(); barSync(); } if (now - ft > 700 && quality.fps) { ft = now; const n = Math.round(quality.fps); fps.textContent = doc.classList.contains('narrow') ? `${n} fps` : `${n} ${n === 1 ? 'frame' : 'frames'} a second`; }

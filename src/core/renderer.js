@@ -209,7 +209,7 @@ export class Engine {
   renderPhoto(o) { return this.alone(photo => photo(o)); }
   async _photo({ width = 1600, height = 1200, samples = 192, onProgress, signal, budgetMs = 30 } = {}) {
     const gl = this.gl, fences = []; [width, height] = this.photoSize(width, height); if (signal?.aborted) return null;
-    await Promise.race([this.settled().then(() => Promise.race([this._floorReady(width, height), new Promise(r => setTimeout(r, FLOOR))])), new Promise(r => signal?.addEventListener('abort', r, { once: true }))]); if (signal?.aborted) return null;
+    await Promise.race([this.settled(60000).then(() => Promise.race([this._floorReady(width, height), new Promise(r => setTimeout(r, FLOOR))])), new Promise(r => signal?.addEventListener('abort', r, { once: true }))]); if (signal?.aborted) return null;
     let go; this.env.hold = new Promise(r => { go = r; }); this.photo = true; // a place or a floor that arrives half way would show twice in the picture
     try {
       const hair = this.params.hairSamples; let t = performance.now(); for (let i = 0; i < samples; i++) { // new targets half way would lose what has been added up
