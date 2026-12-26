@@ -24,7 +24,7 @@ const logit = p => { p = min(.998, max(.002, p)); return Math.log(p / (1 - p)); 
 const rank = (u, w) => 1 / (1 + (1 - u) / (u + 1e-9) * exp(w));
 /** Where the hairline lies for the settings `hairline` and `temples`: a function from the turn from the front to the angle down from the top of the head (degrees). */
 export function hairline(high, temples = 0) {
-  const h = sat(high), l0 = LINE[h < .5 ? 0 : 1], l1 = LINE[h < .5 ? 1 : 2], t = h < .5 ? h * 2 : h * 2 - 1; return a => { const b = mix(l0(a), l1(a), t); return temples > 0 ? b + min(1, temples) * max(mix(l0(0), l1(0), t) + ROUND(a) - b, a > 38 ? 0 : -9) : b; };
+  const h = sat(high), l0 = LINE[h < .5 ? 0 : 1], l1 = LINE[h < .5 ? 1 : 2], t = h < .5 ? h * 2 : h * 2 - 1; return a => { const b = mix(l0(a), l1(a), t); return temples > 0 ? b + min(1.5, temples) * max(mix(l0(0), l1(0), t) + ROUND(a) - b, a > 38 ? 0 : -9) : b; };
 }
 /** Working copy of the mesh for one person. */
 export class Groomer {
@@ -33,11 +33,11 @@ export class Groomer {
     this.G = G; const n = G.tpl.length / 3; this.nv = n; this.R = b => i => G.region[i * 8 + b] > 0; this.out = {}; this.um = {}; this.sdfKey = null; this._zones(); this._lids();
   }
   _zones() {                                   // triangles worth testing for each kind of hair, from a loose box on the template
-    const { tpl: T, tris, nHeadTris, region: r } = this.G, Z = this.zone = { scalp: [], beard: [], brows: [], fuzz: [] };
+    const { tpl: T, tris, nHeadTris, region: r } = this.G, Z = this.zone = { scalp: [], corner: [], beard: [], brows: [], fuzz: [] };
     for (let t = 0; t < nHeadTris; t++) {
       const a = tris[3 * t], b = tris[3 * t + 1], c = tris[3 * t + 2]; const any = k => r[a * 8 + k] || r[b * 8 + k] || r[c * 8 + k]; if (!(r[a * 8 + 7] && r[b * 8 + 7] && r[c * 8 + 7])) continue;
       const x = (T[3 * a] + T[3 * b] + T[3 * c]) / 3, y = (T[3 * a + 1] + T[3 * b + 1] + T[3 * c + 1]) / 3, z = (T[3 * a + 2] + T[3 * b + 2] + T[3 * c + 2]) / 3; const ear = any(1), lip = any(0), nose = any(6), eye = any(3);
-      if (!ear && y > 1.49 && (y > 1.655 || z < .09)) Z.scalp.push(t); if (!ear && !lip && !nose && y > 1.45 && y < 1.612 && z > .028) Z.beard.push(t);
+      if (!ear && y > 1.49 && (y > 1.655 || z < .09)) Z.scalp.push(t); else if (!ear && y > 1.6 && abs(x) > .02) Z.corner.push(t); if (!ear && !lip && !nose && y > 1.45 && y < 1.612 && z > .028) Z.beard.push(t);
       if (abs(x) < .068 && y > 1.602 && y < 1.64 && z > .1 && !eye) Z.brows.push(t); if (!lip && !eye && y > 1.43 && (z > .0 || ear) && y < 1.69) Z.fuzz.push(t);
     }
   }
@@ -148,6 +148,8 @@ export class Groomer {
   }
   // ------------------------------------------------------------------ scalp
   /** The hairline of a setting 0..1: inside(x, y, z) = metres inside it at a place on the template, which also leaves turn, angle from the top and distance in `ang`. */
+  /** Where hair may grow. The corners of the forehead came later: people saved before have none there, whatever `temples` says. */
+  ground(S) { return S.corners ? [...this.zone.scalp, ...this.zone.corner] : this.zone.scalp; }
   _line(high, temples = 0) {
     const line = hairline(high, temples), ang = [0, 0, 0];
     const at = (x, y, z) => { x -= HC[0]; y -= HC[1]; z -= HC[2]; const r = hypot(x, y, z); ang[0] = Math.atan2(abs(x), z) / DEG; ang[1] = Math.acos(y / r) / DEG; ang[2] = r; };
@@ -162,7 +164,7 @@ export class Groomer {
     const thin = sat(S.thinning), crisp = st.edge || .009, lift0 = st.lift;
     const parted = st.flow === 'part', partX = max(-.05, min(.05, (S.part + (st.part || 0)) * .045)), partAt = z => partX * sm(-.075, -.02, z), extra_ = parted ? 1.5 : st.flow === 'radial' ? 0 : .7;
     const gap = (x, z) => max(parted ? exp(-(((x - partAt(z)) / (st.soft ? .024 : .0065)) ** 2)) * sm(-.055, -.025, z) : 0, exp(-(((x - .006) / .015) ** 2) - ((z + .034) / .017) ** 2)); // where hair falls to several sides the scalp would show: more roots there
-    const Q = only || this.roots(this.zone.scalp, st.per * S.density * (S.budget || 1) * (1 + extra_), (x, y, z) => { const e = inside(x, y, z); if (e < -.004) return 0; const f = pow(sm(-.004, crisp + (long ? 0 : .016 * sm(120, 145, ang[0]) * sm(118, 130, ang[1])), e), 1.35) * mix(.72, 1, sm(.002, .02, e)) * (1 + extra_ * (y > 1.66 ? gap(x, z) : 0)) / (1 + extra_); return f * (1 - thin * .93 * sm(62, 26, ang[1] + (ang[0] > 90 ? 6 : 0) + 7 * noise(x * 50, y * 50, z * 50))); }, R, 110000);
+    const Q = only || this.roots(this.ground(S), st.per * S.density * (S.budget || 1) * (1 + extra_), (x, y, z) => { const e = inside(x, y, z); if (e < -.004) return 0; const f = pow(sm(-.004, crisp + (long ? 0 : .016 * sm(120, 145, ang[0]) * sm(118, 130, ang[1])), e), 1.35) * mix(.72, 1, sm(.002, .02, e)) * (1 + extra_ * (y > 1.66 ? gap(x, z) : 0)) / (1 + extra_); return f * (1 - thin * .93 * sm(62, 26, ang[1] + (ang[0] > 90 ? 6 : 0) + 7 * noise(x * 50, y * 50, z * 50))); }, R, 110000);
     yield; const n = Q.n; if (!n) return null; const area = n / (st.per * S.density * (S.budget || 1)) * 1e-4, N1 = only ? n : min(n, max(4, Math.round(area / (st.lock[0] ** 2)))), N2 = only ? n : min(n, max(N1, Math.round(area / (st.tuft[0] ** 2))));
     // sliders -> shape
     const cu = S.curl * 2, f = st.adv < .8 ? cu : max(cu, 0), adv = only ? 1 : st.adv > .97 ? 1 - (1 - st.adv) * min(1, cu) - max(0, cu - 1) * .22 : max(.24, 1 - (1 - st.adv) * (f < 1 ? f : 1 + (f - 1) * .6)), rad = max(1e-5, st.r * (.6 + .4 * f) * (st.adv > .97 ? 1 + max(0, cu - 1) * .8 : 1)), om = sqrt(max(0, 1 - adv * adv)) / rad, wavy = st.wave || st.adv > .8;

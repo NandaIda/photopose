@@ -237,7 +237,7 @@ function chinPoint(fit, rig) { let b = -1, y = 9; for (let i = 0; i < rig.nHead;
 /** Hair that is tied back or plaited shows the hairline itself, so its height (hair.hairline) and how far it comes down at the temples (hair.temples) are the ones that follow it best all round. */
 function temples(look) {
   const H = look.hair, L = look.measured?.line; if (!L || L.length < 9 || !SCALP[H.style]?.tie && !SCALP[H.style]?.plait) return look; let b = 1e9;
-  for (let h = 0; h <= .901; h += .05) for (let t = 0; t <= 1.001; t += .1) { const f = hairline(h, t), e = L.reduce((s, [a, d]) => s + min(12, abs(d - f(abs(a)))) * (abs(a) > 42 ? .5 : 1), 0) + .2 * t; if (e < b) b = e, H.hairline = r2(h), H.temples = r2(t); } return look;
+  for (let h = 0; h <= .901; h += .05) for (let t = 0; t <= 1.501; t += .1) { const f = hairline(h, t), e = L.reduce((s, [a, d]) => s + min(12, abs(d - f(abs(a)))) * (abs(a) > 42 ? .5 : 1), 0) + .2 * t; if (e < b) b = e, H.hairline = r2(h), H.temples = r2(t); } H.corners = 1; return look;
 }
 /** Generator: the look with style, length, volume, parting and hairline chosen by comparing outlines with the photo. Yields the fraction done. */
 export function* matchHair(look, fit, masks, rig, { budget, debug } = {}) {
