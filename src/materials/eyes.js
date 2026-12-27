@@ -103,9 +103,10 @@ void surface(inout Out o){
  NoV=saturate(dot(Ns,V))+1e-3;vec3 Rf=reflect(-V,Ns);float crv=2.*pxm/(mix(RC,RS,eyeW)*max(NoV,.2))*(uFlags.x>.5?.45:.8),rq=max(rough,sqrt(crv*.45));/* pixel footprint on the curved mirror as roughness */vec3 Rl=Rf*Rh;
  float vis=lidVis(h,Rl,.012+rough*.6+crv*.5,.8,1.)*mix(.12,1.,faceVis(Rl,.10+rough*.5));if(kind>.5)vis=max(vis,.35*(1.-smoothstep(-.2,1.,-Rl.y)));vis*=mix(1.,sao,.3);
  vec2 eb=envBRDF(rq,NoV);float F=(.0265*eb.x+eb.y*.9)*sheen*1.3;vec3 sp=envSpecular(Rf,rq)*vis*specShadow(Rf,rq,sh);sp+=D0*uSkinTone*(1.-vis)*.8;
+ float spot=kind<.5?mix(vis,smoothstep(-.1,.9,gp.x),.6*smoothstep(.04,.14,crv)):vis;/* from afar lashes are thinner than a pixel and would only dim a lamp */
  for(int i=0;i<min(lightCount(),2);i++)if(uLCol[i].w>.5){vec3 l=uLamp[i].xyz;float rad=uLamp[i].w,ed=max(rough*rough*2.2,crv*.7)+.006;vec3 t=normalize(cross(vec3(0,1,.001),l)),b=cross(l,t);vec2 a=abs(vec2(dot(Rf,t),dot(Rf,b)));float z=dot(Rf,l);
-   float m=z>0.?1.-smoothstep(max(rad-ed,0.),rad+ed,max(a.x,a.y)+.12*min(a.x,a.y)):0.;sp+=uLCol[i].rgb*(m*vis*sh[i]/(4.*sq(rad+ed*.6)));}
- if(kind<.5&&uSoftC.g>0.){vec3 d=uSoft.xyz-vP;float l=length(d);d/=l;float z=dot(Rf,d);if(z>.2){vec3 t=normalize(cross(vec3(0,1,0),d)),b=cross(d,t);float k=l/uSoft.w,e=(.035+crv*.5)*k;vec2 a=vec2(dot(Rf,t)*1.12,dot(Rf,b))*k/z,p=a*a;sp+=uSoftC*uEnvRot.z*(smoothstep(1.+e,1.-e,mix(length(a),sqrt(sqrt(dot(p,p))),.1))*(.86+.22*a.y)*vis*(1.-eyeW));}}
+   float m=z>0.?1.-smoothstep(max(rad-ed,0.),rad+ed,max(a.x,a.y)+.12*min(a.x,a.y)):0.;sp+=uLCol[i].rgb*(m*spot*sh[i]/(4.*sq(rad+ed*.6)));}
+ if(kind<.5&&uSoftC.g>0.){vec3 d=uSoft.xyz-vP;float l=length(d);d/=l;float z=dot(Rf,d);if(z>.2){vec3 t=normalize(cross(vec3(0,1,0),d)),b=cross(d,t);float k=l/uSoft.w,e=(.035+crv*.5)*k;vec2 a=vec2(dot(Rf,t)*1.12,dot(Rf,b))*k/z,p=a*a;sp+=uSoftC*uEnvRot.z*(smoothstep(1.+e,1.-e,mix(length(a),sqrt(sqrt(dot(p,p))),.1))*(.86+.22*a.y)*spot*(1.-eyeW));}}
  /* contact shade right under the upper lid and its lashes: put on after scattering, which would blur it away */
  float und=kind>1.5?1.:mix(1.,smoothstep(-.5,3.1,gp.x),kind>.5?smoothstep(0.,1.,gp.y):1.),crn=smoothstep(-1.,7.,gp.x+gp.y);o.albedo*=mix(vec3(.50,.455,.435),vec3(1),und)*mix(vec3(.62,.575,.555),vec3(1),kind>1.5?.6+.4*crn:crn);iris*=mix(.66,1.,und);sp*=mix(1.,mix(.30,1.,smoothstep(.0,1.6,gp.x)),kind<.5?eyeW:0.);
  o.specular=iris*(1.-lim)+sp*F;o.N=N;
@@ -197,6 +198,12 @@ function outlook(env) {
   for (let q = 0; q < 3; q++) amb[q] /= w; const Y = luma(amb), shine = spot.reduce((t, [l, m]) => t + m * Math.min(60, Math.max(0, l / Y - 4)), 0) / 270; // what stands out from the rest, as a share of what the soft light would add
   return Object.assign(g, { k, s, amb, lack: 1 - ramp(.05, .24, shine), az: .38 * Math.tanh(1.5 * side / all + .3) });
 }
+/** The soft light that only shows in the cornea (O: outlook, c: the slider). It is about fifteen times as bright as the face is lit. Where a lamp of the user's shows in the eyes it moves onto that lamp and only adds what the lamp lacks: large ones are dim. */
+function softLight(eng, O, c) {
+  const { key: K, envIntensity } = eng.params, H = eng.human, A = outlook(eng.env).amb, Y = luma(A), I = Math.max(.001, envIntensity * (eng.env.cur.meta.level || 1)), y = K.yaw * Math.PI / 180, q = K.pitch * Math.PI / 180, r = Math.tan(K.size * Math.PI / 180), L = [Math.sin(y) * Math.cos(q), Math.sin(q), Math.cos(y) * Math.cos(q)], on = K.on ? K.power : 0, w = Math.min(1, on) * ramp(.2, .8, mirrored(L));
+  const lit = Y * I + on * Math.max(0, L[2]) / Math.PI, k = c < .6 ? c / .6 * O.lack : O.lack + (1.3 - O.lack) * (c - .6) / .4 /* the upper end of the slider brings it anywhere */, want = Math.max(0, 15 * lit * k - w * on / (8 * r * r)) / I /* about half of a lamp's own mirror image is lost to the shade of brow and lashes */, at = [.8 * Math.sin(O.az), .37, .8 * Math.cos(O.az)].map((x, i) => x + (.88 * L[i] - x) * w);
+  return { uSoft: [...at.map((x, i) => x + (H.eyes[0][i] + H.eyes[1][i]) / 2), .2 + (.88 * r - .2) * w], uSoftC: A.map(x => want * (x / Y + (1 - x / Y) * w)) };
+}
 /** Radius of the pupil in mm (Stanley and Davies 1995, age after Watson and Yellott 2012). */
 const pupilOf = (lux, age) => { const f = (Math.max(.1, lux) * .05 * 2800 / 846) ** .41, d = 7.75 - 5.75 * f / (f + 2); return .5 * (d + (Math.min(80, Math.max(20, age || 35)) - 28.58) * (.02132 - .009562 * d)); };
 // ------------------------------------------------------------------ module
@@ -227,7 +234,7 @@ export async function create(engine) {
       const breathe = 1 + .012 * Math.sin(eng.time * 1.7) + .008 * Math.sin(eng.time * 4.1 + 1), tone = eng.skin?.look?.mean || look || [.36, .22, .15]; u.uToneA = [...t[0], (pupil ?? 2.1) * breathe]; u.uToneB = [...t[1], Math.min(1, Math.max(0, +p.ring || 0))]; u.uToneC = [...t[2], Math.min(1, Math.max(0, +p.redness || 0))]; u.uLamp = lamp; u.uFlesh = [.20 + .68 * tone[0], .135 + .66 * tone[1], .130 + .70 * tone[2]]; u.uSkinTone = tone; return u;
     },
     draw(eng, p, pass) {
-      const P = eng.params.eyes, K = eng.params.key, y = K.yaw * Math.PI / 180, q = K.pitch * Math.PI / 180, own = K.on ? Math.min(1, K.power) * mirrored([Math.sin(y) * Math.cos(q), Math.sin(q), Math.cos(y) * Math.cos(q)]) : 0, /* a lamp of the user's shows by itself */ O = outlook(eng.env), { lack, az } = eng.photo || !soft ? O : soft, c = Math.min(1, Math.max(0, +P.catchlight || 0)), k = pass !== 'SHADE' ? 0 : (c < .6 ? c / .6 * lack : lack + (1.3 - lack) * (c - .6) / .4) * (1 - .8 * own), /* the upper end of the slider brings it anywhere */ Y = luma(O.amb), mid = [0, 1, 2].map(i => (H.eyes[0][i] + H.eyes[1][i]) / 2); p.set({ uSoft: [mid[0] + .8 * Math.sin(az), mid[1] + .37, mid[2] + .8 * Math.cos(az), .2], uSoftC: O.amb.map(x => x / Y * 18 * k) }); for (let e = 0; e < 2; e++) {
+      const P = eng.params.eyes; p.set(pass === 'SHADE' ? softLight(eng, eng.photo || !soft ? outlook(eng.env) : soft, Math.min(1, Math.max(0, +P.catchlight || 0))) : { uSoftC: [0, 0, 0] }); for (let e = 0; e < 2; e++) {
         const S = E[e], c = H.eyes[e]; p.set({ uPart: e, uPrevEye: S.prev, uCen: c, uLid: S.lid, uLidX: [S.x[0], S.x[1], 1.7, .55], uHor: S.hor, uCan: S.can, uWet: [Math.min(1, Math.max(0, +P.wetness || 0)), 5.72 * (+P.irisSize || 1), e ? 2.1 : .35, 1.3] });
         gl.bindVertexArray(vBall.a); gl.drawElements(gl.TRIANGLES, vBall.n, gl.UNSIGNED_SHORT, 0); if (pass === 'SHADOW') continue; gl.bindVertexArray(S.vao.a); gl.drawElements(gl.TRIANGLES, S.vao.n, gl.UNSIGNED_SHORT, 0);
       } gl.bindVertexArray(null);
