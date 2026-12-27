@@ -780,9 +780,7 @@
    },
    "skin": {
     "wrinkles": 0.1,
-    "shine": 0.65,
-    "scalp": 0.6,
-    "stubbleColor": "#1a1310"
+    "shine": 0.65
    },
    "clothes": {
     "top": "hoodie",
