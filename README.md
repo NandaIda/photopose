@@ -1,10 +1,10 @@
-# Photohuman
+# Photopose
 
 3D people who live in your browser, and any photo of a face can become one of them. WebGL2 and plain JavaScript modules: no framework, no build step, no server.
 
-[![Try it in your browser: a smiling woman with long dark hair, gold hoop earrings and a yellow sweater in front of a blurred office, drawn by Photohuman](docs/media/portrait.jpg)](https://super3.github.io/photohuman/)
+![A smiling woman with long dark hair, gold hoop earrings and a yellow sweater in front of a blurred office, drawn by the app](docs/media/portrait.jpg)
 
-This is a separate copy of [super3/photohuman](https://github.com/super3/photohuman) with two additions: export to Blender, and saving people to a file. The online demo linked here is the original and does not have them; run this copy yourself to use them.
+Photopose is built on [super3/photohuman](https://github.com/super3/photohuman) by Shawn Wilkinson, which made the people, the renderer, the hair, the moving clothes and the voices. This project adds full-body poses for fashion photos, tattoos, more clothes, export to Blender and saving people to a file. The pictures and videos below come from the original, and so does its [online demo](https://super3.github.io/photohuman/).
 
 ## What it does
 
@@ -17,7 +17,7 @@ This is a separate copy of [super3/photohuman](https://github.com/super3/photohu
 - **Change everything.** Face, body, skin, eyes, 17 hair styles, clothes, glasses, earrings, and ten places to stand in, each with its own light.
 - **Render photo.** Averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
 - **Export to Blender** (in the “…” menu). One `.glb` file with the person as they are on screen: shape, bones, 68 expressions, textures, hair, light and camera. See [tools/blender](tools/blender/README.md).
-- **Save to a file, open a file** (in the “…” menu). Takes people made from photos, and their settings, to another device as one `.photohuman` file. No account and no server; you can also drop the file on the page.
+- **Save to a file, open a file** (in the “…” menu). Takes people made from photos, and their settings, to another device as one `.photopose` file. No account and no server; you can also drop the file on the page.
 
 | From a photo | Everyone has their own build |
 |---|---|
@@ -57,17 +57,17 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 
 ## Take people to another device
 
-Browsers keep storage per address, so people made on one device, or on the online demo, do not show up anywhere else by themselves.
+Browsers keep storage per address, so people made on one device do not show up anywhere else by themselves.
 
-1. **… → Save to a file** writes one `.photohuman` file, with the person on screen or with all your people. A person takes less than 1 MB.
-2. Copy the file to the other device, which needs this version of Photohuman too.
+1. **… → Save to a file** writes one `.photopose` file, with the person on screen or with all your people. A person takes less than 1 MB.
+2. Copy the file to the other device, which needs this version of Photopose too.
 3. **… → Open a file** there, or drop the file on the page. If somebody is there already in another version, the app asks whether to keep both or to use the one from the file.
 
 The file holds the face, but not the photo it came from. It is not encrypted, so give it only to somebody who may have it. Devices are not kept in step automatically.
 
 ## Export to Blender
 
-**… → Export to Blender** writes a `.glb` file of about 80 to 100 MB. Install `tools/blender/photohuman_import.py` once as an add-on in Blender 4.5 or later, then use **File → Import → Photohuman (.glb)**. Shape and expressions arrive as they are on screen; light on skin, hair and cloth comes close but is not identical. [`tools/blender/README.md`](tools/blender/README.md) has the details and a way to render without opening the window.
+**… → Export to Blender** writes a `.glb` file of about 80 to 100 MB. Install `tools/blender/photopose_import.py` once as an add-on in Blender 4.5 or later, then use **File → Import → Photopose (.glb)**. Shape and expressions arrive as they are on screen; light on skin, hair and cloth comes close but is not identical. [`tools/blender/README.md`](tools/blender/README.md) has the details and a way to render without opening the window.
 
 ## How it works
 
@@ -100,4 +100,4 @@ node tools/shot.mjs out.png '{"w":640,"h":480,"photo":32}'
 
 ## License
 
-The code is under the [MIT License](LICENSE). The GNM model, the voices, the rooms and the libraries keep their own permissive licenses (Apache 2.0, MIT, CC0): see [`docs/CREDITS.md`](docs/CREDITS.md).
+The code is under the [MIT License](LICENSE), with the notice of the original. The GNM model, the voices, the rooms and the libraries keep their own permissive licenses (Apache 2.0, MIT, CC0): see [`docs/CREDITS.md`](docs/CREDITS.md).

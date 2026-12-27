@@ -7,7 +7,7 @@ import { CLIPS, Clip } from './clips.js';
 import { MOTIONS } from './motions.js';
 import { Body, both } from './body.js';
 import { Pose, KEYS, controls as poseControls } from './pose.js';
-import { Talk, VOICES, OLD, suits } from './talk.js';
+import { Talk, VOICES, suits } from './talk.js';
 import { FaceVideo } from './video.js';
 
 /** Sliders under "Muscles": label -> face controls at full strength. Two-way sliders have a second set for negative values. */
@@ -40,7 +40,7 @@ export class Acting {
     this.voices = VOICES; this.performances = [{ id: 'speech', label: 'Speech' }, { id: 'feelings', label: 'Feelings' }, { id: 'range', label: 'Whole range' }]; this.motions = Object.entries(MOTIONS).map(([id, m]) => ({ id, label: m.label }));
     const C = (group, o) => ({ tab: 'Acting', group, ...o }), opt = a => a.map(([value, label]) => ({ value, label }));
     this.controls = [
-      C('Say something', { key: 'acting.voice', label: 'Voice', name: 'Voice', type: 'choice', cols: 4, options: VOICES.map(v => ({ value: v.id, label: v.label, hint: v.hint })), renamed: OLD }),
+      C('Say something', { key: 'acting.voice', label: 'Voice', name: 'Voice', type: 'choice', cols: 4, options: VOICES.map(v => ({ value: v.id, label: v.label, hint: v.hint })) }),
       C('Performances', { label: '', name: 'Performances', type: 'choice', cols: 2, options: [...this.performances.map(p => ({ value: p.id, label: p.label })), { value: 'stop', label: 'Stop' }], get: () => this.playing, set: v => { v === 'stop' ? this.stop() : this.play(v); } }),
       C('Feeling', { key: 'acting.feeling', label: '', name: 'Feeling', type: 'choice', cols: 2, options: opt(Object.keys(FEELINGS).map(k => [k, k])) }), C('Feeling', { key: 'acting.strength', label: 'Strength', type: 'range', min: 0, max: 1.5, step: .01 }),
       C('Feeling', { key: 'acting.gaze', label: 'Eyes', type: 'choice', cols: 3, options: opt([['viewer', 'At you'], ['around', 'Around'], ['ahead', 'Ahead']]) }), C('Feeling', { key: 'acting.alive', label: 'Alive', type: 'toggle', hint: 'Breathing, blinking and small movements' }),

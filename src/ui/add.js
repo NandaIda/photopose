@@ -15,7 +15,7 @@ const SAY = {
   covered: ['Part of the face is covered', 'Sunglasses, a mask, a hand or hair over the face hide its shape. Use a photo with the face in the clear.'],
   'cut-off': ['Part of the face is outside the picture', 'Use a photo that shows the whole face, with some room around it.'],
   memory: ['This device ran out of memory', 'Making a person needs a lot of it for a moment. Close other tabs and apps, then try again.'],
-  model: ['The face reader did not load', 'A part of Photohuman that reads faces could not be downloaded or started. Check the connection, then try again.'],
+  model: ['The face reader did not load', 'A part of Photopose that reads faces could not be downloaded or started. Check the connection, then try again.'],
 };
 const isImage = f => f && (/^image\//.test(f.type) || /\.(jpe?g|png|webp|avif|gif|bmp|heic|heif)$/i.test(f.name || ''));
 

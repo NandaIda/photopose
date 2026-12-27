@@ -1,6 +1,6 @@
 // "Export to Blender": writes the person on screen into one .glb file. Shapes are read back from the graphics chip exactly as they are drawn, colours come out of the app's
 // own shaders, drawn once more over the texture instead of the screen. What glTF has no words for (strands of hair, the light of the place, the backdrop, the film curve)
-// travels along as raw data under asset.extras.photohuman; tools/blender/photohuman_import.py puts it back together in Blender.
+// travels along as raw data under asset.extras.photopose; tools/blender/photopose_import.py puts it back together in Blender.
 import { Program, texture, freeTex, target, freeTarget, fullscreen, FULL_VS } from '../core/gl.js';
 import * as M from '../core/math.js';
 import { fetchBytes } from '../core/human.js';
@@ -102,7 +102,7 @@ const lin = v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
 const near = (a, b) => { const o = new Float32Array(16), q = M.mul(M.invert(a), b); o.set(q); return Array.from(o); };
 class Scene {
   constructor(engine) {
-    const H = this.H = engine.human, g = this.g = new Glb('Photohuman'), P = H.meta.parents, at = j => { const p = H.joints.subarray(j * 3, j * 3 + 3), t = M.ident(); t[12] = p[0]; t[13] = p[1]; t[14] = p[2]; return M.mul(H.J[j], t); };
+    const H = this.H = engine.human, g = this.g = new Glb('Photopose'), P = H.meta.parents, at = j => { const p = H.joints.subarray(j * 3, j * 3 + 3), t = M.ident(); t[12] = p[0]; t[13] = p[1]; t[14] = p[2]; return M.mul(H.J[j], t); };
     this.world = H.meta.joints.map((_, j) => at(j)); H.meta.joints.forEach((name, j) => g.push('nodes', { name, matrix: P[j] < 0 ? Array.from(this.world[j]) : near(this.world[P[j]], this.world[j]) })); P.forEach((p, j) => { if (p >= 0) (g.json.nodes[p].children ||= []).push(j); });
     const inv = new Float32Array(16 * P.length); this.world.forEach((m, j) => inv.set(M.invert(m), j * 16)); g.push('skins', { joints: P.map((_, j) => j), skeleton: 0, inverseBindMatrices: g.accessor(inv, 16) }); g.json.scenes[0].nodes.push(0); this.cloth = new Map(H.extras.map(x => [x.off, x]));
   }
@@ -125,7 +125,7 @@ class Scene {
   node(o) { const i = this.g.push('nodes', o); this.g.json.scenes[0].nodes.push(i); return i; }
   material(name, kind, { maps, colour = [1, 1, 1, 1], rough = .5, metal = 0, ...more } = {}) {
     const g = this.g, t = maps?.map((b, i) => g.texture(b, 'image/jpeg', `${name} ${['colour', 'relief', 'surface'][i]}`)); const { extras, ...rest } = more;
-    return g.push('materials', { name, pbrMetallicRoughness: { baseColorFactor: colour, ...(t ? { baseColorTexture: { index: t[0] }, metallicRoughnessTexture: { index: t[2] } } : { roughnessFactor: rough, metallicFactor: metal }) }, ...(t && kind !== 'eye' ? { normalTexture: { index: t[1] } } : {}), ...rest, extras: { photohuman: kind, ...extras } });
+    return g.push('materials', { name, pbrMetallicRoughness: { baseColorFactor: colour, ...(t ? { baseColorTexture: { index: t[0] }, metallicRoughnessTexture: { index: t[2] } } : { roughnessFactor: rough, metallicFactor: metal }) }, ...(t && kind !== 'eye' ? { normalTexture: { index: t[1] } } : {}), ...rest, extras: { photopose: kind, ...extras } });
   }
 }
 /** Splits a piece by what its vertices are made of (roughness, metal, special) and adds each part with its own material. */
@@ -178,7 +178,7 @@ export function exportBlender(E, { width, height, size = 4096, onProgress = () =
       await step(.9, 'Glasses and jewellery'); for (const [n, label] of [['glasses', 'Glasses'], ['earrings', 'Earrings']]) { const m = by(n); if (!m) continue; const ps = R.shapes(m), ds = R.dots(m, () => true); ps.forEach((p, i) => byStuff(S, label, p, ds[i], 5, n)); } lenses(E, R, S);
       await step(.94, 'Light and camera'); const c = E.camera, eye = E.camPos(), cam = M.invert(M.lookAt(eye, c.target)), P = E.params, env = E.env.cur, G = E.ground, room = P.backdrop === 'room'; S.node({ name: 'Camera', matrix: Array.from(cam), camera: g.push('cameras', { type: 'perspective', perspective: { yfov: E.fovy, aspectRatio: width / height, znear: .04, zfar: 100 } }) });
       const lamp = l => { const y = l.yaw * M.DEG, p = l.pitch * M.DEG; return { dir: [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)], irr: [l.power * (1 + .18 * l.warm), l.power, l.power * (1 - .42 * l.warm)], rad: l.size * M.DEG }; };
-      g.json.asset.extras = { photohuman: { version: 1, name: E.people?.current?.name || 'Person', hair, scatter: [.0011, .00046, .00023].map(x => x * P.sss), focus: E.focusDist,
+      g.json.asset.extras = { photopose: { version: 1, name: E.people?.current?.name || 'Person', hair, scatter: [.0011, .00046, .00023].map(x => x * P.sss), focus: E.focusDist,
         world: { id: env.meta.id, size: [env.w, env.h], data: g.view(await fetchBytes(`${E.env.url}${env.meta.id}.bin`)), rot: E.env.rot(), strength: P.envIntensity * (env.meta.level || 1) }, lamps: [P.key, P.rim].filter(l => l.on).map(lamp), picture: { width, height }, backdrop: back && { width: back.width, height: back.height, data: g.view(back.data) },
         room: room ? { data: g.view(await fetchBytes(`${E.env.url}${env.meta.id}_room.bin`)), picture: g.view(await fetchBytes(`${E.env.url}${env.meta.id}_room.webp`)), verts: env.meta.room.verts, scale: env.meta.room.scale, enc: E.env.index.enc, turn: G.view.turn, floor: G.y } : null,
         grade: { exposure: P.exposure, contrast: P.contrast, saturation: P.saturation, warmth: P.warmth, vignette: P.vignette } } };

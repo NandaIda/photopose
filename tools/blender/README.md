@@ -1,10 +1,10 @@
-# Photohuman in Blender
+# Photopose in Blender
 
-1. In Photohuman, open the “…” menu and choose **Export to Blender**. It saves `photohuman-<name>.glb`.
-2. In Blender 4.5 or newer: Edit > Preferences > Add-ons > Install from Disk, choose `photohuman_import.py` and switch it on.
-3. File > Import > **Photohuman (.glb)**, then press F12.
+1. In Photopose, open the “…” menu and choose **Export to Blender**. It saves `photopose-<name>.glb`.
+2. In Blender 4.5 or newer: Edit > Preferences > Add-ons > Install from Disk, choose `photopose_import.py` and switch it on.
+3. File > Import > **Photopose (.glb)**, then press F12.
 
-Or from a terminal: `blender -P tools/blender/photohuman_import.py -- person.glb --save person.blend --render picture.png --samples 128`
+Or from a terminal: `blender -P tools/blender/photopose_import.py -- person.glb --save person.blend --render picture.png --samples 128`
 
 Blender's ordinary glTF import opens the file too, but without hair, light and backdrop.
 

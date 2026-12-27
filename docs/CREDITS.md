@@ -1,12 +1,14 @@
 # Credits and licences
 
-The people who come with Photohuman are invented. No real person was scanned or photographed for them. Photos that visitors add stay on their device.
+Photopose began as a copy of [Photohuman](https://github.com/super3/photohuman) by Shawn Wilkinson (super3), under the MIT License; most of the code and nearly all assets come from there. The notice in `LICENSE` is theirs and stays.
+
+The people who come with Photopose are invented. No real person was scanned or photographed for them. Photos that visitors add stay on their device.
 
 The code written for this project is under the MIT License (`LICENSE`). What comes from others keeps its own licence, listed here. The text of the Apache License 2.0 is in `docs/licenses/GNM.txt`, `assets/voice/LICENSE`, `vendor/phonon/LICENSE` and `vendor/mediapipe/LICENSE`.
 
 | What | Source | Licence | How it is used |
 |---|---|---|---|
-| Head and body mesh, expressions, identity space | [Google GNM v4](https://github.com/google/GNM) (tongue: Salvador Medina, MIT, text below) | Apache 2.0 | `assets/human.*`, made by `tools/bake_geometry.py`; `tools/head_to_body.npy`; `assets/from2.bin` (differences to an earlier neutral body) |
+| Head and body mesh, expressions, identity space | [Google GNM v4](https://github.com/google/GNM) (tongue: Salvador Medina, MIT, text below) | Apache 2.0 | `assets/human.*`, made by `tools/bake_geometry.py`; `tools/head_to_body.npy` |
 | Photo-to-mesh fitting | [Google GNM Prediction](https://github.com/google/GNM) (GLR v4, GMR v4) | Apache 2.0 | Offline only, `tools/people/fit.py` |
 | Head points in visitors' photos | GNM Landmark Regressor (GLR small) from [Google GNM Prediction](https://github.com/google/GNM) | Apache 2.0 | `assets/photo/glr.*`: the published network rebuilt as ONNX with 12-bit weights by `tools/photo/convert_glr.py`; runs on the device |
 | Finding faces in photos | BlazeFace (short range) by Google, taken from the MediaPipe Face Landmarker model in `vendor/mediapipe/` | Apache 2.0 | `assets/photo/faces.onnx`, converted by `tools/photo/convert_glr.py`; runs on the device |
@@ -74,7 +76,7 @@ Added on top of it: triangle-mesh and skinned-mesh colliders with a bounding-vol
 hierarchy, a divergence guard, collision margins, contact rules for cloth between two
 parts of a collider, and the demos.
 
-(What Photohuman changed is in the table above. The collider, the self-contact and the demos of three-drape are not used.)
+(What Photohuman and Photopose changed is in the table above. The collider, the self-contact and the demos of three-drape are not used.)
 
 ## Hash without Sine
 

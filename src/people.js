@@ -18,14 +18,9 @@ export async function create(engine) {
     const n = H.nBody * 3, q = new Int16Array(buf, 0, n), o = Math.ceil(n * 2 / 4) * 4, f = new Float32Array(buf, o, 56), b = new Float32Array(n); for (let i = 0; i < n; i++) b[i] = q[i] * e.scale;
     return { ...e, base: b, joints: f.slice(0, 48), eyes: [Array.from(f.slice(48, 52)), Array.from(f.slice(52, 56))], tex: { albedo, relief } };
   };
-  const NOW = H.meta.stance ?? 0, MOVES = [2]; // stances of earlier versions that assets/from<stance>.bin can carry over
-  /** Somebody kept by an earlier version, on the body as it is today (the arms hang closer now). Done once, then stored like that; the shape itself stays the same. */
-  const renew = async (e, d) => {
-    const n = H.nBody * 3, m = await fetchBytes(`${engine.base}from${e.stance}.bin`), v = new Int16Array(m, 0, n), j = new Float32Array(m, Math.ceil(n / 2) * 4, 48), o = { ...d, base: Float32Array.from(d.base, (x, i) => x + v[i] * 1e-6), joints: Float32Array.from(d.joints, (x, i) => x + j[i]) };
-    const B = { ...e.params?.body }; for (const k in H.meta.bodyGain || {}) if (B[k] > 0) B[k] /= H.meta.bodyGain[k]; e.params = { ...e.params, body: B }; e.stance = NOW; e.data = o; if (e.saved) shelf.put(e, o).catch(() => { e.saved = false; }); /* not stored: the old form stays as it is, and is carried over again next time */ return o;
-  };
+  const NOW = H.meta.stance; // the version of the body; somebody made on another one does not fit
   const local = async e => {
-    let d = e.data || await shelf.body(e.id); if (d.base.length === H.nBody * 3 && (e.stance ?? 0) !== NOW) d = await renew(e, d); if (d.base.length !== H.nBody * 3) throw new Error('made with another version of the body'); const t = await Promise.allSettled([blobTexture(gl, d.albedo, true), blobTexture(gl, d.relief, false)]), bad = t.find(x => x.reason);
+    const d = e.data || await shelf.body(e.id); if (d.base.length !== H.nBody * 3) throw new Error('made with another version of the body'); const t = await Promise.allSettled([blobTexture(gl, d.albedo, true), blobTexture(gl, d.relief, false)]), bad = t.find(x => x.reason);
     if (bad) { for (const x of t) freeTex(gl, x.value); throw bad.reason; } const p = { ...e, base: d.base, joints: d.joints, eyes: d.eyes, tex: { albedo: t[0].value, relief: t[1].value } }; delete p.data; return p;
   };
   const spent = [] /* textures of somebody replaced while on screen: let go once the new version is there */, free = id => { const pr = cache.get(id); cache.delete(id); let_go(pr); }, let_go = pr => { pr?.then(p => { freeTex(gl, p.tex.albedo); freeTex(gl, p.tex.relief); }, () => {}); };
@@ -76,13 +71,13 @@ export async function create(engine) {
     /** Puts a finished person on the list. d: {name, params, base, joints, eyes, albedo, relief, thumb, notes}. */
     async add(d) {
       for (const g of Object.values(d.params || {})) for (const k in g) if (g[k] == null || Number.isNaN(g[k])) delete g[k]; // a gap would spread through the shaders
-      const used = new Set(list.map(x => x.name)); let k = 1; while (used.has(`Person ${k}`)) k++; const { base: b, joints, eyes, albedo, relief, thumb, ...rest } = d, e = { id: 'my-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: `Person ${k}`, blurb: 'Made from a photo', local: true, made: new Date().toISOString(), stance: H.meta.stance, ...rest, thumb, data: { base: b, joints, eyes, albedo, relief }, saved: false };
+      const used = new Set(list.map(x => x.name)); let k = 1; while (used.has(`Person ${k}`)) k++; const { base: b, joints, eyes, albedo, relief, thumb, ...rest } = d, e = { id: 'my-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: `Person ${k}`, blurb: 'Made from a photo', local: true, made: new Date().toISOString(), stance: NOW, ...rest, thumb, data: { base: b, joints, eyes, albedo, relief }, saved: false };
       if (thumb) e.thumbURL = URL.createObjectURL(thumb); list.push(e); say(); await self.keep(e.id); return e;
     },
     /** The heavy parts of a local person: {base, joints, eyes, albedo, relief}. */
     async body(id) { const e = list.find(x => x.id === id && x.local); return e?.data || await shelf.body(id); },
-    /** Versions of the body that people from elsewhere may have. */
-    stances: [NOW, ...MOVES],
+    /** The version of the body that people from elsewhere must have. */
+    stance: NOW,
     /** Puts somebody from a file on the list (see src/ui/file.js). With the id of somebody who is here, that person is replaced; whoever calls loads them again if they are on screen. */
     async take(d) {
       gone.delete(d.id); const i = list.findIndex(x => x.id === d.id && x.local); if (i < 0) return self.add(d); const { base: b, joints, eyes, albedo, relief, ...card } = d, old = list[i], e = list[i] = { ...card, blurb: old.blurb, local: true, thumbURL: d.thumb ? URL.createObjectURL(d.thumb) : '', data: { base: b, joints, eyes, albedo, relief }, saved: false };
@@ -111,7 +106,7 @@ export async function create(engine) {
     async restore(id) { const g = gone.get(id); if (!g) return null; gone.delete(id); list.splice(Math.min(g.at, list.length), 0, g.e); say(); await self.keep(id); return g.e; },
     controls: [],
   };
-  const shelve = cards => { for (const c of cards || []) if (!list.some(x => x.id === c.id) && [NOW, ...MOVES].includes(c.stance ?? 0)) /* fits the body as it is now, or can be made to */ list.push({ ...c, local: true, saved: true, thumbURL: c.thumb ? URL.createObjectURL(c.thumb) : '' }); };
+  const shelve = cards => { for (const c of cards || []) if (!list.some(x => x.id === c.id) && c.stance === NOW) list.push({ ...c, local: true, saved: true, thumbURL: c.thumb ? URL.createObjectURL(c.thumb) : '' }); };
   if (first) shelve(first); else late = mine.then(c => { shelve(c); late = null; say(); }); // a slow disk never holds up the start
   shelf.listen(id => { const e = list.find(x => x.id === id && x.local); if (e) (self.lost ? self.lost(e) : self.remove(id, { there: true })).catch(x => console.warn(x)); });
   engine.addModule(self); return self;

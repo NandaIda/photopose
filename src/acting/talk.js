@@ -9,9 +9,7 @@ export const VOICES = [
 ];
 /** Which voice suits whom, until the visitor picks one. A person may also name one in params.acting.voice. */
 const VOICE_OF = { samuel: 'hugh', ingrid: 'maeve', mei: 'harper', rosa: 'delia', tomas: 'preston' };
-/** The voices of earlier versions, as they stand in saved settings. */
-export const OLD = { af_heart: 'delia', af_bella: 'harper', bf_emma: 'maeve', am_michael: 'preston', am_puck: 'easton', bm_george: 'hugh' };
-export const voiceId = v => [v, Object.hasOwn(OLD, v) && OLD[v], VOICES[0].id].find(v => VOICES.some(x => x.id === v));
+export const voiceId = v => VOICES.some(x => x.id === v) ? v : VOICES[0].id;
 /** The voice of somebody the visitor has not chosen one for. For people from photos only the body that was chosen for them decides (figure: -1 feminine .. 1 masculine), never what the photo shows, a beard included; a neutral body starts with the first voice of the list. */
 export function suits(p, figure) { const v = p?.params?.acting?.voice || p?.voice || VOICE_OF[p?.id]; return v ? voiceId(v) : figure > .35 ? 'easton' : VOICES[0].id; }
 /** Letters the word lists cannot read: every script but the Latin one. */

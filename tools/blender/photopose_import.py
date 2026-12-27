@@ -1,9 +1,9 @@
-# Opens a file from "Export to Blender" the way it looked in Photohuman: materials with light under the skin, real hair curves, the light of the place, camera, backdrop
+# Opens a file from "Export to Blender" the way it looked in Photopose: materials with light under the skin, real hair curves, the light of the place, camera, backdrop
 # and the film curve. Blender's own glTF import does shapes, bones and expressions; everything else comes from the data the app put into the file.
 #
-# As an add-on: Edit > Preferences > Add-ons > Install from Disk, then File > Import > Photohuman (.glb).
-# From a terminal: blender -P photohuman_import.py -- person.glb [--save person.blend] [--render picture.png] [--samples 256]
-bl_info = {"name": "Photohuman import", "author": "Photohuman", "version": (1, 0, 0), "blender": (4, 5, 0), "location": "File > Import > Photohuman (.glb)", "description": "People from Photohuman with hair, light and camera", "category": "Import-Export"}
+# As an add-on: Edit > Preferences > Add-ons > Install from Disk, then File > Import > Photopose (.glb).
+# From a terminal: blender -P photopose_import.py -- person.glb [--save person.blend] [--render picture.png] [--samples 256]
+bl_info = {"name": "Photopose import", "author": "Photopose", "version": (1, 0, 0), "blender": (4, 5, 0), "location": "File > Import > Photopose (.glb)", "description": "People from Photopose with hair, light and camera", "category": "Import-Export"}
 
 import json
 import math
@@ -30,9 +30,9 @@ class File:
             raise ValueError("This is not a .glb file")
         self.json = json.loads(self.raw[20:20 + n])
         self.start = 28 + n
-        self.extra = self.json["asset"].get("extras", {}).get("photohuman")
+        self.extra = self.json["asset"].get("extras", {}).get("photopose")
         if not self.extra:
-            raise ValueError("This .glb file does not come from Photohuman")
+            raise ValueError("This .glb file does not come from Photopose")
 
     def view(self, i, kind=np.uint8):
         v = self.json["bufferViews"][i]
@@ -122,7 +122,7 @@ def glass(mat, colour, ior, thin):
 
 def dress(mats, extra):
     for m in mats:
-        kind = m.get("photohuman")
+        kind = m.get("photopose")
         if not kind or not m.node_tree:
             continue
         if kind in ("lens", "clear", "stone"):
@@ -207,8 +207,8 @@ def light(file, scene, where):
     e = file.extra
     W = e["world"]
     w, h = W["size"]
-    env = float_image("Photohuman light", rgbe(file.view(W["data"])[:w * h * 4], w, h, .5)[::-1])
-    world = bpy.data.worlds.new("Photohuman")
+    env = float_image("Photopose light", rgbe(file.view(W["data"])[:w * h * 4], w, h, .5)[::-1])
+    world = bpy.data.worlds.new("Photopose")
     scene.world = world
     world.use_nodes = True
     t = world.node_tree
@@ -227,7 +227,7 @@ def light(file, scene, where):
     B = e.get("backdrop")
     if B:  # only the camera sees it; everything else is lit by the panorama
         pic, plain, ray, mix = new("ShaderNodeTexImage"), new("ShaderNodeBackground"), new("ShaderNodeLightPath"), new("ShaderNodeMixShader")
-        pic.image = float_image("Photohuman backdrop", rgbe(file.view(B["data"]), B["width"], B["height"], .5))
+        pic.image = float_image("Photopose backdrop", rgbe(file.view(B["data"]), B["width"], B["height"], .5))
         pic.extension = "EXTEND"
         link(at.outputs["Window"], pic.inputs[0])
         link(pic.outputs[0], plain.inputs[0])
@@ -314,7 +314,7 @@ def grade(file, scene):
     scene.view_settings.exposure, scene.view_settings.gamma = 0, 1
     fresh = hasattr(scene, "compositing_node_group")  # Blender 5
     if fresh:
-        t = bpy.data.node_groups.new("Photohuman film", "CompositorNodeTree")
+        t = bpy.data.node_groups.new("Photopose film", "CompositorNodeTree")
         scene.compositing_node_group = t
         t.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
         out = t.nodes.new("NodeGroupOutput")
@@ -346,7 +346,7 @@ def grade(file, scene):
     y, x = np.mgrid[0:h, 0:w]
     r = np.clip((1.25 - np.hypot((x + .5) / w * w / h - .5 * w / h, (y + .5) / h - .5)), 0, 1)
     edge = new("CompositorNodeImage")
-    edge.image = float_image("Photohuman vignette", np.repeat((1 - g["vignette"] * (1 - r * r * (3 - 2 * r)))[..., None], 3, 2))
+    edge.image = float_image("Photopose vignette", np.repeat((1 - g["vignette"] * (1 - r * r * (3 - 2 * r)))[..., None], 3, 2))
     dark = new("CompositorNodeSeparateColor")
     link(edge.outputs[0], dark.inputs[0])
     c = [mul(mul(split.outputs[i], dark.outputs[0]), g["exposure"] * (1 + g["warmth"] * (k - 1))) for i, k in enumerate((1.08, 1, .88))]
@@ -430,9 +430,9 @@ def load(path, context=None):
     return where
 
 
-class PHOTOHUMAN_OT_import(bpy.types.Operator):
-    """Open a person exported from Photohuman"""
-    bl_idname, bl_label, bl_options = "import_scene.photohuman", "Import Photohuman", {"REGISTER", "UNDO"}
+class PHOTOPOSE_OT_import(bpy.types.Operator):
+    """Open a person exported from Photopose"""
+    bl_idname, bl_label, bl_options = "import_scene.photopose", "Import Photopose", {"REGISTER", "UNDO"}
     filepath: StringProperty(subtype="FILE_PATH")
     filter_glob: StringProperty(default="*.glb", options={"HIDDEN"})
 
@@ -450,22 +450,22 @@ class PHOTOHUMAN_OT_import(bpy.types.Operator):
 
 
 def entry(self, context):
-    self.layout.operator(PHOTOHUMAN_OT_import.bl_idname, text="Photohuman (.glb)")
+    self.layout.operator(PHOTOPOSE_OT_import.bl_idname, text="Photopose (.glb)")
 
 
 def register():
-    bpy.utils.register_class(PHOTOHUMAN_OT_import)
+    bpy.utils.register_class(PHOTOPOSE_OT_import)
     bpy.types.TOPBAR_MT_file_import.append(entry)
 
 
 def unregister():
     bpy.types.TOPBAR_MT_file_import.remove(entry)
-    bpy.utils.unregister_class(PHOTOHUMAN_OT_import)
+    bpy.utils.unregister_class(PHOTOPOSE_OT_import)
 
 
 def main(args):
     import argparse
-    a = argparse.ArgumentParser(prog="photohuman_import.py")
+    a = argparse.ArgumentParser(prog="photopose_import.py")
     a.add_argument("file")
     a.add_argument("--save")
     a.add_argument("--render")

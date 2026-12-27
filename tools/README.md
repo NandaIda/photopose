@@ -46,7 +46,7 @@ Downloads go into `models/` in the root of the repository (git ignores it), or i
 | `shot.mjs` | a still of the app without a window, for tests |
 | `test_cloth.py` (with `cloth_ref.py`, `run_cloth.mjs`) | checks of the cloth solver against an exact solution, and pictures of them if `CLOTH_PICTURES` names a folder. `stages` and `count` take seconds, the falling and hanging sheets minutes, `sweatshirt` and `long` up to an hour without a graphics chip |
 
-Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit weights, see `../docs/CREDITS.md`), the small pictures in `assets/env/thumbs/` and `assets/from2.bin` (carries over people saved with an earlier body).
+Not made by any of these: `assets/photo/seg.tflite` (Google's model with 16-bit weights, see `../docs/CREDITS.md`) and the small pictures in `assets/env/thumbs/`.
 
 `head_to_body.npy` says which vertex of GNM's body model matches which vertex of its head model.
 

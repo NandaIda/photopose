@@ -1,4 +1,4 @@
-/* Photohuman: near-black neutral surfaces, one off-white accent for whatever is on. */
+/* Photopose: near-black neutral surfaces, one off-white accent for whatever is on. */
 :root{color-scheme:dark;--bg:#0f0f0f;--raise:#1b1b1a;--raise2:#262625;--line:#2c2c2a;--ink:#ecebe6;--dim:#a3a29c;--on:#ecebe6;--on-ink:#121211;--row:32px;--slide:25px;--gap:8px;--r:8px;--panel:clamp(304px,18vw,352px);--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
 @media (pointer:coarse){:root{--row:44px;--slide:44px}}
 *{box-sizing:border-box;min-width:0}

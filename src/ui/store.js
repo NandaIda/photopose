@@ -2,10 +2,9 @@
 // Keys: 'face:jawWidth', 'body:height', or a dotted path into engine.params such as 'hair.length'.
 import { clamp } from './dom.js';
 const SCENE_SKIP = new Set(['layers', 'scale', 'shadowSize', 'hairSamples', 'strands', 'aoOn', 'sss']); // owned by the quality control or the build-up, never saved
-// The app's first name stays in this key: changing it would lose what visitors have saved.
 export const WAIT = 60000; // ms the last picture stays while somebody's hair grows
 const HELD = /^(acting|pose)\.|^clothes\.moving$/; // stays when somebody else comes on screen
-const KEY = 'visage.v1', plain = x => x && typeof x === 'object' && !Array.isArray(x), same = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
+const KEY = 'photopose.settings', plain = x => x && typeof x === 'object' && !Array.isArray(x), same = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
 export const flat = (o, pre = '', out = {}) => { for (const k in o) { if (!pre && SCENE_SKIP.has(k)) continue; const v = o[k]; if (plain(v)) flat(v, pre + k + '.', out); else if (v === null || /^(number|string|boolean)$/.test(typeof v) || Array.isArray(v)) out[pre + k] = Array.isArray(v) ? v.slice() : v; } return out; };
 export const at = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);
 export const put = (o, path, v) => { const p = path.split('.'); if (p.some(k => k === '__proto__' || k === 'constructor' || k === 'prototype')) return; /* a path from a file must never reach what all objects share */ const l = p.pop(); for (const k of p) o = o[k] ??= {}; o[l] = v; };
@@ -84,7 +83,7 @@ export class Store {
   reset(keys) { const c = {}; for (const k of keys) if (this.changed(k)) c[k] = this.def(k); if (Object.keys(c).length) this.batch(c); }
 
   /** Compact form: only what differs from the defaults; the scene also where it differs from the usual one, because the text may go on top of somebody else. */
-  export() { const s = this.state(), o = { app: 'Photohuman', v: 1, person: s.person, p: {}, face: {}, body: {} }; for (const g of ['p', 'face', 'body']) for (const k in s[g]) if (!same(s[g][k], this.base[g][k]) || (g === 'p' && k in this.scene && !same(s.p[k], this.scene[k]))) o[g][k] = s[g][k]; return o; }
+  export() { const s = this.state(), o = { app: 'Photopose', v: 1, person: s.person, p: {}, face: {}, body: {} }; for (const g of ['p', 'face', 'body']) for (const k in s[g]) if (!same(s[g][k], this.base[g][k]) || (g === 'p' && k in this.scene && !same(s.p[k], this.scene[k]))) o[g][k] = s[g][k]; return o; }
   /** The person on screen is being deleted and `id` comes next. Written down at once, with the scene and nothing of the person, because the page may close before the next one is there. leave() ends it. */
   leave(id) {
     this.frozen = null; if (!id) return; const { p, ...o } = this.full(), own = this.own?.(this.e.people?.current) || {}, q = {}; for (const k in p) if (!this.personal(k) && !(k in own && same(own[k], p[k]))) q[k] = p[k];
@@ -93,10 +92,10 @@ export class Store {
   /** Applies a saved or pasted form. Unknown keys, unknown choices and values of the wrong kind are ignored. Returns how many were used. */
   import(o) {
     let n = 0; const ok = (a, b) => a == null || (typeof a === typeof b && (typeof b !== 'number' || Number.isFinite(b)) && Array.isArray(a) === Array.isArray(b) && (!Array.isArray(a) || (a.length === b.length && b.every((v, i) => typeof v === typeof a[i])))); const now = this.params(), R = this.ranges || {}, O = this.options || {};
-    for (const k in o.p || {}) if (Object.hasOwn(now, k) && !SCENE_SKIP.has(k.split('.')[0]) && ok(now[k], o.p[k])) { let v = this.renamed?.[k]?.[o.p[k]] ?? o.p[k]; if (O[k] && !O[k].has(v)) continue; const r = R[k]; if (r && typeof v === 'number' && r.min != null) v = clamp(v, r.min, r.max); this.raw(k, v); n++; }
+    for (const k in o.p || {}) if (Object.hasOwn(now, k) && !SCENE_SKIP.has(k.split('.')[0]) && ok(now[k], o.p[k])) { let v = o.p[k]; if (O[k] && !O[k].has(v)) continue; const r = R[k]; if (r && typeof v === 'number' && r.min != null) v = clamp(v, r.min, r.max); this.raw(k, v); n++; }
     for (const g of ['face', 'body']) for (const k in o[g] || {}) if (Number.isFinite(o[g][k])) { this.raw(`${g}:${k}`, clamp(o[g][k], -1.5, 1.5)); n++; } return n;
   }
-  async paste(text) { let o; try { o = JSON.parse(text); } catch { throw new Error('This is not a Photohuman settings text.'); } if (!o || typeof o !== 'object' || !(o.p || o.face || o.body || o.person)) throw new Error('This is not a Photohuman settings text.'); this.mark(); const c = {}; for (const k in this.base.p) c[k] = this.base.p[k]; if (o.person && this.e.people?.find(o.person)) { await this.person(o.person, { history: false }); this.plain(); } for (const k in c) if (k in this.base.p && !same(this.get(k), this.base.p[k])) this.raw(k, this.base.p[k]); this.import(o); this.emit(); this.save(); }
+  async paste(text) { let o; try { o = JSON.parse(text); } catch { throw new Error('This is not a Photopose settings text.'); } if (o?.app !== 'Photopose' || o.v !== 1) throw new Error('This is not a Photopose settings text.'); this.mark(); const c = {}; for (const k in this.base.p) c[k] = this.base.p[k]; if (o.person && this.e.people?.find(o.person)) { await this.person(o.person, { history: false }); this.plain(); } for (const k in c) if (k in this.base.p && !same(this.get(k), this.base.p[k])) this.raw(k, this.base.p[k]); this.import(o); this.emit(); this.save(); }
   full() { return this.frozen || { ...this.export(), ...this.extra() }; } // frozen during the build-up, which borrows the lights
   /** There is something to write, when the page closes at the latest. */
   due() { return this.unsaved ||= !this.muted && !(this.guard && !this.past.length); }
