@@ -1,7 +1,7 @@
 // The hollow under a raised arm. Skin that only follows the bones is drawn from the ribs to the arm like a sheet. Here it sinks in between the two folds, that of the chest in front and that of the back behind,
 // the more the higher the arm goes. Skin only: it moves inwards, so no clothes are in its way. The places on the graphics card (`human.cur`) are changed, `rest` is not; posed() adds `by`.
 import { sub, add as plus, scale, dot, norm, len, clamp, smooth, xform } from './math.js';
-const FROM = .8, TO = 2.3, DEEP = .5, WIDE = .75, LONG = 1.5; // angles between which it grows (radians, arm against chest); depth, half the width from fold to fold and half the length from ribs to arm, all in radii of the arm
+const FROM = .8, TO = 2.3, DEEP = .35, WIDE = 1.1, LONG = 1.7; // angles between which it grows (radians, arm against chest); depth, half the width from fold to fold and half the length from ribs to arm, all in radii of the arm
 export class Armpit {
   constructor(H) { this.h = H; this.by = new Map(); this.sides = null; this.key = ''; }
   /** Which skin, worked out once on the template: along the skin from the deepest place, as arm and ribs lie side by side at rest. */

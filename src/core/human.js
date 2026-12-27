@@ -2,8 +2,9 @@
 // Every deformed vertex (body and garments) ends up in posTex / nrmTex; all materials fetch from there by geometry index.
 import { Program, texture, target, fullscreen, FULL_VS, download } from './gl.js';
 import { mul, rotAbout, ident, xform } from './math.js';
-import { Legs, split, NAMES as LEGS, PARENTS, COUNT } from './legs.js';
-import { ARM, isLeg, place, follow } from './between.js';
+import { FIRST, ARM, COUNT, NAMES, PARENTS, isLeg, place, split } from './joints.js';
+import { Legs } from './legs.js';
+import { follow } from './between.js';
 import { Armpit } from './armpit.js';
 import { Skirt } from './skirt.js';
 export const W = 512;                       // width of all per-vertex textures; texel of vertex i = (i & 511, i >> 9)
@@ -12,7 +13,7 @@ export function unpack(meta, buf) {
   const o = {}; for (const [k, a] of Object.entries(meta.arrays)) { const n = a.shape.reduce((x, y) => x * y, 1), r = new T[a.dtype](buf, a.off, n); if (a.scale) { const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = r[i] * a.scale; o[k] = f; } else o[k] = r; } return o;
 }
 /** The feet stay where they stand while the hips sway in breathing and shifting weight (uSway, on top of the pose); what lies between goes along the more, the higher it is. y: height at rest, i and w: joints and weights, M: their matrix. Gives what to add to it. */
-export const STAND = `uniform mat4 uJ[${COUNT}],uSway; uniform vec2 uLegs; mat4 stand(float y,uvec4 i,vec4 w,mat4 M){return clamp((y-uLegs.x)*uLegs.y,0.,1.)*dot(w,vec4(greaterThan(i,uvec4(15)))*vec4(lessThan(i,uvec4(${ARM}))))*((uSway-mat4(1.))*M);}\n`;
+export const STAND = `uniform mat4 uJ[${COUNT}],uSway; uniform vec2 uLegs; mat4 stand(float y,uvec4 i,vec4 w,mat4 M){return clamp((y-uLegs.x)*uLegs.y,0.,1.)*dot(w,vec4(greaterThan(i,uvec4(${FIRST - 1})))*vec4(lessThan(i,uvec4(${ARM}))))*((uSway-mat4(1.))*M);}\n`;
 const FS_SKIN = `uniform sampler2D tRest,tWgt; uniform usampler2D tIdx; uniform vec3 uHand; out vec4 o; ${STAND}
 #ifdef CLOTH
 uniform usampler2D tCarry; uniform sampler2D tOff; uniform vec3 uCarry;   /* a top that moves: see src/cloth/sheet.js */
@@ -34,7 +35,7 @@ void main(){ ivec2 t=ivec2(gl_FragCoord.xy); vec3 p=texelFetch(tPos,t,0).xyz; uv
 export class Human {
   constructor(gl, base) { this.gl = gl; this.url = base; }
   async load(onProgress) {
-    const gl = this.gl, m = this.meta = await download(this.url + 'human.json', r => r.json()); m.joints = [...m.joints, ...LEGS]; m.parents = [...m.parents, ...PARENTS];
+    const gl = this.gl, m = this.meta = await download(this.url + 'human.json', r => r.json()); m.joints = [...m.joints, ...NAMES]; m.parents = [...m.parents, ...PARENTS];
     const small = Promise.all([download(this.url + 'hands.json', r => r.json()), fetchBytes(this.url + 'hands.bin')]); small.catch(() => { }); const buf = await fetchBytes(this.url + 'human.bin', onProgress); const a = this.a = unpack(m, buf); this.hands = unpack(...await small); // finger bones, see acting/contact.js
     this.nBody = this.nGeo = m.nGeo; this.nMove = m.nMove; this.nHead = m.nHead;
     this.template = a.base; this.templateJoints = a.joints;
@@ -73,20 +74,8 @@ export class Human {
   }
   /** Appends a garment. g: {n, base Float32Array(3n) fitted to the template, skinIdx, skinWgt (4n), ring (8n, local indices), bindIdx Uint16(4n) body vertices, bindWgt Float32(4n)}. Returns its first geometry index. */
   addGeometry(g) {
-    if (this.a.oldBase && !(g.meta?.stance >= this.meta.stance)) g.standing ||= this._restand(g); const off = this.nGeo; if (off + g.n > 65536) throw new Error('vertex budget exceeded'); this._ringBase = off; if (!g.boneIdx) { const b = split(g.n, g.base, g.skinIdx, g.skinWgt, g.def?.kind || 'top', g.def?.dress); g.boneIdx = b.idx; g.boneWgt = b.wgt; } this._static(off, g.n, g.boneIdx, g.boneWgt, g.ring); this._ringBase = 0;
-    this.nGeo += g.n; g.base = g.standing || g.base; g.off = off; g.on = true; g.seen = null; this.extras.push(g); /* the garment itself, not a copy: what was worked out for it stays with it when it is put on again */ this.dirtyShape = true; return off;
-  }
-  /** Moves a garment that was made on an earlier stance to the present one: every vertex turns and travels with the skin it is bound to, then neighbours even out. `turn` (half the way from a woman's to a man's drape) takes in how the figure slider moves the skin now. */
-  _restand({ n, base, ring, bindIdx, bindWgt, turn }) {
-    const { oldBase: P, oldTurn: Q, oldFigure: F, bodyDelta: G } = this.a, N = this.template, fig = this.meta.bodySliders.indexOf('figure') * this.nBody * 3;
-    const soft = d => { let e = new Float32Array(n * 3); for (let k = 0; k < 24; k++) { for (let i = 0; i < n; i++) for (let q = 0; q < 3; q++) { let a = 0; for (let r = 0; r < 8; r++) a += d[ring[i * 8 + r] * 3 + q]; e[i * 3 + q] = (d[i * 3 + q] + a / 8) / 2; } [d, e] = [e, d]; } return d; };
-    if (turn && F) { const t = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) { const w = bindWgt[i * 4 + c], b = bindIdx[i * 4 + c] * 3; if (w) for (let k = 0; k < 3; k++) t[i * 3 + k] += w * (G[fig + b + k] - F[b + k]); } soft(t).forEach((x, i) => turn[i] += x); }
-    let d = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) {
-      const w = bindWgt[i * 4 + c]; if (!w) continue; const b = bindIdx[i * 4 + c] * 3, x = Q[b], y = Q[b + 1], z = Q[b + 2], s = Math.sqrt(Math.max(0, 1 - x * x - y * y - z * z)), u = base[i * 3] - P[b], v = base[i * 3 + 1] - P[b + 1], t = base[i * 3 + 2] - P[b + 2];
-      const cx = y * t - z * v + s * u, cy = z * u - x * t + s * v, cz = x * v - y * u + s * t; d[i * 3] += w * (N[b] - P[b] + 2 * (y * cz - z * cy)); d[i * 3 + 1] += w * (N[b + 1] - P[b + 1] + 2 * (z * cx - x * cz)); d[i * 3 + 2] += w * (N[b + 2] - P[b + 2] + 2 * (x * cy - y * cx));
-    }
-    d = soft(d); return base.map((x, i) => x + d[i]);
+    const off = this.nGeo; if (off + g.n > 65536) throw new Error('vertex budget exceeded'); this._ringBase = off; if (!g.boneIdx) { const b = split(g.n, g.base, g.skinIdx, g.skinWgt, g.def?.kind || 'top', g.def?.dress); g.boneIdx = b.idx; g.boneWgt = b.wgt; } this._static(off, g.n, g.boneIdx, g.boneWgt, g.ring); this._ringBase = 0;
+    this.nGeo += g.n; g.off = off; g.on = true; g.seen = null; this.extras.push(g); /* the garment itself, not a copy: what was worked out for it stays with it when it is put on again */ this.dirtyShape = true; return off;
   }
   /** Removes every garment (then add the new set). */
   clearGeometry() { this.nGeo = this.nBody; this.extras = []; this.dirtyShape = true; }
@@ -157,7 +146,7 @@ export class Human {
   _rig(trial) {
     const P = this.meta.parents, p = this.joints, G = this.legs; const L = new Float32Array(16); if (!trial) this.prevHead.set(this.head); G.solve(); this.skirt.fit();
     for (let j = 0; j < 16; j++) { if (P[j] < 0) { rotAbout(this.pose.subarray(0, 3), xform(G.base, p), this.sway); for (let k = 0; k < 3; k++) this.sway[12 + k] += this.root[k]; mul(this.sway, G.base, this.J[0]); } else { rotAbout(this.pose.subarray(j * 3, j * 3 + 3), p.subarray(j * 3, j * 3 + 3), L); mul(this.J[P[j]], L, this.J[j]); } this.Jflat.set(this.J[j], j * 16); }
-    G.J.forEach((m, k) => { this.J[16 + k].set(m); this.Jflat.set(m, (16 + k) * 16); }); follow(this.J, p); for (let j = ARM; j < COUNT; j++) this.Jflat.set(this.J[j], j * 16); if (!trial) this.head.set(this.J[5]);
+    G.J.forEach((m, k) => { this.J[FIRST + k].set(m); this.Jflat.set(m, (FIRST + k) * 16); }); follow(this.J, p); for (let j = ARM; j < COUNT; j++) this.Jflat.set(this.J[j], j * 16); if (!trial) this.head.set(this.J[5]);
   }
   /** Skin or shoes below the knee as they stand now: [x, y, z, 1 left or -1 right]. Without the sway: feet stand still. */
   feet() {

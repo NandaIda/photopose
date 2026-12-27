@@ -1,6 +1,6 @@
 // The coarse sheet on which a top moves (assets/garments/<id>_sim.bin, made by tools/bake_garments.py --sheet): about 3,000 vertices, one layer of cloth.
 // The garment that is drawn hangs on it: every garment vertex takes the smoothed movement of the sheet vertices around it.
-import { split } from '../core/legs.js';
+import { split } from '../core/joints.js';
 import { unpack, fetchBytes, W } from '../core/human.js';
 import { texture } from '../core/gl.js';
 import { smooth } from '../core/math.js';

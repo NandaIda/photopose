@@ -1,28 +1,10 @@
-// Legs. The model's own skeleton ends at the hips, so thighs, knees, ankles and toes are added when it is loaded: four joints a side, placed by the skin round them, with weights worked out
-// from where a vertex lies at rest. Skin and clothes ask the same function, so they bend alike, and nothing about it is stored: people, files and garments stay as they were.
+// Legs. The model's own skeleton ends at the hips, so thighs, knees, ankles and toes are added when it is loaded (joints.js); here they get their places in the body and their pose.
 // The feet are put on the floor first; the hips then stand as high as the legs reach, and the knees follow.
-import { ident, mul, rotAbout, xform, sub, add, scale, dot, cross, norm, len, smooth, clamp } from './math.js';
-import { spread, halfKnee, settle, NAMES as MORE, PARENTS as THEIRS, COUNT } from './between.js';
-export { COUNT };
-export const FIRST = 16, OWN = ['left_thigh', 'left_knee', 'left_ankle', 'left_toes', 'right_thigh', 'right_knee', 'right_ankle', 'right_toes'], NAMES = [...OWN, ...MORE], PARENTS = [0, 16, 17, 18, 0, 20, 21, 22, ...THEIRS];
-/** Places in the left leg of the template. The knee stands a little before the line from hip to ankle: that is the way it bends. */
-const AT = [[.090, .875, .010], [.108, .475, -.001], [.126, .078, -.050], [.150, .018, .075]], DIR = norm([AT[3][0] - AT[2][0], 0, AT[3][2] - AT[2][2]]), REACH = [.05, .035, .025, .03];
-/** How far forward along the foot a point lies, from the ball of the toes. x is counted outwards. */
-const along = (x, z) => (x - AT[3][0]) * DIR[0] + (z - AT[3][2]) * DIR[2];
-/** Shares of [left, right] and [thigh, shin, foot, toes] at a place of the template: what the hips give away there. what: 'skin', 'top', 'bottom', 'shoes'; dress: one cloth round both legs. */
-function shares(x, y, z, what, dress) {
-  const a = Math.abs(x), g = .765 + .75 * Math.min(a, .2) - .03 * smooth(-.02, -.08, z), leg = 1 - smooth(g - .10, g + .115, y), w = dress ? .07 : .003 + .03 * smooth(.735, .80, y), left = smooth(-w, w, x);
-  const shin = 1 - smooth(AT[1][1] - .06, AT[1][1] + .06, y); let foot = 0, toes = 0; if (what === 'skin' || what === 'shoes') { foot = 1 - smooth(-.032, .04, y - AT[2][1] - .8 * Math.max(0, z - AT[2][2])); toes = smooth(-.02, .02, along(a, z)) * smooth(.12, .09, y); if (y < .03) foot = 1; }
-  return [leg, left, 1 - shin, shin * (1 - foot), shin * foot * (1 - toes), shin * foot * toes];
-}
-/** Hands the hips' share of every vertex on to the legs. pos: places at rest, I, V: joints and weights, four each; full: what the weights of one vertex add up to in the result. Returns new arrays. */
-export function split(n, pos, I, V, what, dress, full = 255) {
-  const J = Uint8Array.from(I), W = V.slice(), s = new Float32Array(COUNT); for (let i = 0; i < n; i++) {
-    const o = i * 4; let hip = 0, sum = 0; for (let k = o; k < o + 4; k++) { sum += V[k]; if (I[k] === 0) hip += V[k]; } if (!(hip > 0) || pos[i * 3 + 1] > 1.05) continue; const h = shares(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], what, dress); if (h[0] <= 0) continue;
-    s.fill(0); for (let k = o; k < o + 4; k++) s[I[k]] += V[k] / sum; const w = s[0] * h[0]; s[0] -= w; for (let k = 0; k < 4; k++) { s[FIRST + k] = w * h[1] * h[2 + k]; s[FIRST + 4 + k] = w * (1 - h[1]) * h[2 + k]; }
-    let t = 0; const L = []; for (let c = 0; c < 4; c++) { let b = 0; for (let j = 1; j < COUNT; j++) if (s[j] > s[b]) b = j; L.push([b, s[b]]); t += s[b]; s[b] = 0; } let left = full; for (let c = 3; c >= 0; c--) { const v = c ? (full === 255 ? Math.round(L[c][1] / t * full) : L[c][1] / t * full) : left; J[o + c] = v ? L[c][0] : 0; W[o + c] = v; left -= v; }
-  } spread(n, pos, J, W, full, dress); return { idx: J, wgt: W };
-}
+import { ident, mul, rotAbout, xform, sub, add, scale, dot, cross, norm, len, smooth } from './math.js';
+import { FIRST, LEGS, AT, along, settle } from './joints.js';
+import { halfKnee } from './between.js';
+/** How near to a joint skin has to lie to say where it is. */
+const REACH = [.05, .035, .025, .03];
 /** Everything a stance is made of; metres and radians. Hips: aside, down, ahead, tilt (their left side up), turn (to their left), bend (forwards). Each foot: out, ahead, lift, turn (toes outwards), heel (up), knee (outwards). */
 export const REST = () => ({ aside: 0, down: 0, ahead: 0, tilt: 0, turn: 0, bend: 0, feet: [0, 1].map(() => ({ out: 0, ahead: 0, lift: 0, turn: 0, heel: 0, knee: 0 })) });
 const turnOf = (r, v) => xform(r, v, 0), about = (axis, a) => rotAbout(scale(axis, a), [0, 0, 0]), move = (m, from, to) => { const p = turnOf(m, from), o = Float32Array.from(m); o[12] = to[0] - p[0]; o[13] = to[1] - p[1]; o[14] = to[2] - p[2]; return o; };
@@ -30,7 +12,7 @@ const turnOf = (r, v) => xform(r, v, 0), about = (axis, a) => rotAbout(scale(axi
 const frames = (a, b) => { const o = ident(); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) o[c * 4 + r] = a.reduce((s, v, k) => s + b[k][r] * v[c], 0); return o; };
 
 export class Legs {
-  constructor(H) { this.h = H; this.stance = REST(); this.base = ident(); this.J = [...OWN, 0, 0].map(ident); /* the last two: half a bend for each knee */ this.floor = 0; this.tip = 0; this.rise = 0; this.version = 0; this.at = AT; this.key = null; }
+  constructor(H) { this.h = H; this.stance = REST(); this.base = ident(); this.J = [...LEGS, 0, 0].map(ident); /* the last two: half a bend for each knee */ this.floor = 0; this.tip = 0; this.rise = 0; this.version = 0; this.at = AT; this.key = null; }
   /** The skin that says where each joint is, once. */
   _rings() { const { template: T, nHead, nBody } = this.h; return this.rings ||= [1, -1].map(s => AT.map((p, k) => { const L = []; for (let i = nHead; i < nBody; i++) { const x = T[i * 3] * s, y = T[i * 3 + 1], z = T[i * 3 + 2]; if (x < 0 || x > .2 || k === 0 && (x < .03 || this.h.a.skinIdx[i * 4] > 8)) continue; const d = k < 3 ? Math.abs(y - p[1]) : y < .06 ? Math.abs(along(x, z)) : 9; if (d < REACH[k] && (k !== 2 || z < .0)) L.push(i); } return L; })); }
   /** The lowest places of a sole from heel to toe, at rest: [x, y, z, share of the toes]. The shoe if one is worn. */

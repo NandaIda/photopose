@@ -3,7 +3,7 @@
 // fingers lie on the surface and nothing is below it (Gauss-Newton on distances to the tangent planes). It is looked for once, on the surface as it will be when the pose has arrived (pose.js, plan), a little in every
 // picture while the body is still on its way; so the hand comes down once. The result is kept as the hips or the thigh see it, so breathing and swaying cost nothing.
 // Which bone moves which vertex, hinges and places that touch: assets/hands.*, made by tools/bake_hands.py.
-import { isLeg } from '../core/between.js';
+import { isLeg } from '../core/joints.js';
 import { ident, mul, rotAbout, xform, sub, add, scale, dot, cross, norm, len, clamp, smooth } from '../core/math.js';
 /** Places along the forearm where its thickness is measured, from the elbow. */
 export const ALONG = [.03, .16, .3, .45, .65, .85];

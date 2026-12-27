@@ -4,7 +4,7 @@
 // one common outline as long as the cloth is, and that is where the cloth goes. A vertex keeps its share
 // of the way round and its small distance from the outline (folds, the thickness of a hem). The result is taken back through the vertex's own bones and written to human.rest, so that drawing, touching
 // and export need to know nothing of it.
-import { isLeg } from './between.js';
+import { isLeg } from './joints.js';
 import { smooth, clamp, sub, scale, xform, rotAbout } from './math.js';
 const STEP = .015, SLOPE = .35, STEEP = 1.3, PAD = .006, ROWS = 84, RAYS = 96, TAU = Math.PI * 2, C = Float64Array.from({ length: RAYS }, (_, k) => Math.cos(k / RAYS * TAU)), S = Float64Array.from({ length: RAYS }, (_, k) => Math.sin(k / RAYS * TAU)), SD = Math.sin(TAU / RAYS), wrap = k => (k + RAYS * 2) % RAYS;
 const middle = (A, o = 0) => [(A[o] - A[o + RAYS / 2]) / 2, (A[o + RAYS / 4] - A[o + RAYS * 3 / 4]) / 2];

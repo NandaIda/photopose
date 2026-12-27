@@ -155,8 +155,6 @@ put_arr('rGeo',RG.astype(np.uint16)); put_arr('rUV',RU)
 for m in range(8): put_arr('idx_'+MN[m],np.array(idx[m],np.uint32))
 put_arr('lines',np.array(lines,np.uint16)); put_arr('lmIdx',hb[LI].astype(np.uint16)); put_arr('lmWgt',LW); put_arr('headToGeo',hb.astype(np.uint16)); put_arr('headFade',np.round(fade*65535).astype(np.uint16)); man['headFade']['scale']=1/65535
 put_arr('curlIdx',hx.astype(np.uint16)); cs=float(np.abs(C).max())/127; put_arr('curlDelta',np.round(C[hx]/cs).astype(np.int8)); man['curlDelta']['scale']=cs
-LEG=f'{M}/gnm/old_stance.npz'                 # only while garments draped on an earlier stance are in use: where the body was then (base), how its figure slider moved it (figure) and how each part has turned since (turn); human.js re-poses them
-if os.path.exists(LEG): L=np.load(LEG); put_arr('oldBase',L['base'][order],1); put_arr('oldTurn',L['turn'][order],1); put_arr('oldFigure',L['figure'][order],1)
 meta=dict(format=1,stance=3,rise=S_.RISE,bodyGain=S_.GAIN,source='Google GNM v4.0, Apache 2.0',nGeo=NB,nMove=nMove,nHead=nHead,joints=KJ,parents=kp,expressions=en,faceSliders=FN,bodySliders=BN,materials=MN,regions=['lips','ears','mouthSock','eyeSocket','teeth','gums','nose','exterior'],eyes=eyes,arrays=man)
 open(f'{OUT}/human.bin.tmp','wb').write(blob); json.dump(meta,open(f'{OUT}/human.json.tmp','w'),indent=0); [os.replace(f'{OUT}/{f}.tmp',f'{OUT}/{f}') for f in('human.bin','human.json')]
 import seat, bust, bodymix; seat.add(OUT); bust.add(OUT); bodymix.add(OUT)               # shapes that belong to several sliders together, e.g. a man's chest: worked out from what was just written
