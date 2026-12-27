@@ -1,6 +1,7 @@
 // Grows every strand: scalp hair, beard, brows, lashes and facial fuzz. Runs in groom.worker.js, or in slices on the page when workers are blocked.
 // Where hair grows is defined on the template head (same vertex order for everybody), so hairlines, brows and beards land on the right anatomy of any face;
-// lengths, directions and collisions use the person's own shape. Points are stored in the frame of the skin triangle a hair is rooted in.
+// lengths, directions and collisions use the person's own shape. Points are stored in the frame of the skin triangle a hair is rooted in;
+// those of lashes in the frame of the head, because the small triangles along a lid tip over when it moves.
 import { rng } from '../core/math.js';
 import { SCALP, BEARD, dressed } from './styles.js';
 import { tied, plait } from './tied.js';
@@ -116,10 +117,10 @@ export class Groomer {
     const k = strength / (sum / (n * K) + 1e-9), norm = exp(strength * .75); for (let i = 0; i < out.length; i++) out[i] = min(1.7, exp(-out[i] * k) * norm); return out;
   }
   /** shift: metres between a strand's root and the start of the guide it follows; below 0 the strand is still when the guide begins (tied hair), above 0 it starts further along (pieces of a braid). */
-  pack(Q, K, W, len, wid, grey, order, extra, crev, shift) {
+  pack(Q, K, W, len, wid, grey, order, extra, crev, shift, upright) {
     const { tris } = this.G, p = this.pos, n = Q.n, per = floor(2048 / K), rows = max(1, Math.ceil(n / per)), F = new Float32Array(2048 * rows * 4), ar = max(1, Math.ceil(n / 1024)), A = new Uint32Array(1024 * ar * 4), B = new Float32Array(1024 * ar * 4);
     for (let i = 0; i < n; i++) {
-      const t = Q.tri[i] * 3, a = tris[t], b = tris[t + 1], c = tris[t + 2]; let ux = p[3 * b] - p[3 * a], uy = p[3 * b + 1] - p[3 * a + 1], uz = p[3 * b + 2] - p[3 * a + 2]; const vx = p[3 * c] - p[3 * a], vy = p[3 * c + 1] - p[3 * a + 1], vz = p[3 * c + 2] - p[3 * a + 2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = 1 / (hypot(nx, ny, nz) + 1e-20); nx *= l; ny *= l; nz *= l; l = 1 / (hypot(ux, uy, uz) + 1e-20); ux *= l; uy *= l; uz *= l; const bx = ny * uz - nz * uy, by = nz * ux - nx * uz, bz = nx * uy - ny * ux;
+      const t = Q.tri[i] * 3, a = tris[t], b = tris[t + 1], c = tris[t + 2]; let ux = p[3 * b] - p[3 * a], uy = p[3 * b + 1] - p[3 * a + 1], uz = p[3 * b + 2] - p[3 * a + 2]; const vx = p[3 * c] - p[3 * a], vy = p[3 * c + 1] - p[3 * a + 1], vz = p[3 * c + 2] - p[3 * a + 2]; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = 1 / (hypot(nx, ny, nz) + 1e-20); nx *= l; ny *= l; nz *= l; l = 1 / (hypot(ux, uy, uz) + 1e-20); ux *= l; uy *= l; uz *= l; if (upright) { ux = nz = 1; uy = uz = nx = ny = 0; } const bx = ny * uz - nz * uy, by = nz * ux - nx * uz, bz = nx * uy - ny * ux;
       const rx = Q.p[3 * i], ry = Q.p[3 * i + 1], rz = Q.p[3 * i + 2]; let o = (floor(i / per) * 2048 + (i % per) * K) * 4, s = i * K * 3; for (let k = 0; k < K; k++, o += 4, s += 3) { const x = W[s] - rx, y = W[s + 1] - ry, z = W[s + 2] - rz; F[o] = x * ux + y * uy + z * uz; F[o + 1] = x * bx + y * by + z * bz; F[o + 2] = x * nx + y * ny + z * nz; F[o + 3] = crev ? crev[i * K + k] : 1; }
       const q = i * 4, b0 = Math.round(Q.bar[2 * i] * 65535), b1 = Math.round(Q.bar[2 * i + 1] * 65535); A[q] = (a | (b << 16)) >>> 0; A[q + 1] = (c | (b0 << 16)) >>> 0; A[q + 2] = (b1 | (Math.round(sat((Q.odds ? Q.odds[i] : 0) / 16 + .5) * 255) << 16) | (Math.round((Q.shade ? Q.shade[i] : hash(i * 29 + 11)) * 255) << 24)) >>> 0; A[q + 3] = extra ? extra[i] : 0; B[q] = len[i]; B[q + 1] = wid[i]; B[q + 2] = min(.996, order[i]) + (shift ? Math.round(shift[i] * 1000) || (shift[i] > 0 ? 1 : 0) : 0); B[q + 3] = grey[i];
     }
@@ -334,13 +335,13 @@ export class Groomer {
       }
     }
     for (let i = list.length - 1; i > 0; i--) { const k = floor(R() * (i + 1)), t = list[i]; list[i] = list[k]; list[k] = t; } const n = list.length; if (!n) return null;
-    const Q = { n, tri: new Uint32Array(n), bar: new Float32Array(n * 2), p: new Float32Array(n * 3) }, len = new Float32Array(n), wid = new Float32Array(n), grey = new Float32Array(n).fill(1), order = new Float32Array(n), raw = new Float32Array(n * K * 3);
+    const Q = { n, tri: new Uint32Array(n), bar: new Float32Array(n * 2), p: new Float32Array(n * 3) }, len = new Float32Array(n), wid = new Float32Array(n), grey = new Float32Array(n).fill(1), order = new Float32Array(n), raw = new Float32Array(n * K * 3), at = new Uint32Array(n); /* where the root sits on the eyeball: two angles, 16 bits each */
     list.forEach((s, i) => {
-      Q.tri[i] = s.t; Q.bar[2 * i] = s.q[0]; Q.bar[2 * i + 1] = s.q[1]; const v = [0, 1, 2].map(k => tris[3 * s.t + k] * 3), r = [0, 1, 2].map(k => p[v[0] + k] * s.q[0] + p[v[1] + k] * s.q[1] + p[v[2] + k] * s.q[2]); for (let k = 0; k < 3; k++) Q.p[3 * i + k] = r[k]; const c = eyes[s.e], sx = c[0] > 0 ? 1 : -1;
+      Q.tri[i] = s.t; Q.bar[2 * i] = s.q[0]; Q.bar[2 * i + 1] = s.q[1]; const v = [0, 1, 2].map(k => tris[3 * s.t + k] * 3), r = [0, 1, 2].map(k => p[v[0] + k] * s.q[0] + p[v[1] + k] * s.q[1] + p[v[2] + k] * s.q[2]); for (let k = 0; k < 3; k++) Q.p[3 * i + k] = r[k]; const c = eyes[s.e], sx = c[0] > 0 ? 1 : -1, dx = r[0] - c[0], dy = r[1] - c[1], dz = r[2] - c[2], ang = a => Math.round(sat(a / PI + .5) * 65535); at[i] = (ang(Math.atan2(dx, dz)) | ang(Math.atan2(dy, hypot(dx, dz))) << 16) >>> 0;
       const cell = s.upper ? 15 : 11, id = floor(s.f * cell + .25 * noise(s.f * 40, s.e, 3)), g = (id + .5 + (hash(id * 7 + s.e * 31 + (s.upper ? 3 : 0)) - .5) * .5) / cell, F = mix(s.f, g, .55 + .25 * hash(id * 11 + s.e)); // little triangles: neighbours aim at a shared tip
       let hx = sx * (F - .47) * 1.3, hz = 1; let l = 1 / hypot(hx, hz); hx *= l; hz *= l; const cu = S.curl, len0 = s.upper ? mix(.0050, .0082, sm(.1, .6, s.f)) * mix(1, .9, sm(.88, 1, s.f)) : mix(.0024, .0040, sm(.2, .75, s.f)); const L = len0 * (R() < .35 ? .35 + .4 * R() : .7 + .38 * R()) * S.length * (hash(id * 3 + s.e) * .16 + .92); const j = (R() - .5) * .16;
       const a = s.upper ? .02 + abs(j) : -.75 + j, b = s.upper ? mix(.5, 1.25, cu) + j * 1.6 : mix(-.75, -.1, cu) + j * 1.5; const A = [hx * cos(a), sin(a), hz * cos(a)], B = [(hx + sx * (F - s.f) * 1.4) * cos(b), sin(b), hz * cos(b)]; len[i] = L; wid[i] = (s.upper ? 88e-6 : 52e-6) * (.8 + .35 * R()) * S.thickness; order[i] = R(); this._arc(raw, i * K * 3, K, ...r, ...A, ...B, L);
-    }); yield; const o = this.pack(Q, K, raw, len, wid, grey, order); o.kind = 'lashes'; o.taper = 1; o.world = raw; o.wid = wid; o.len = len; return o;
+    }); yield; const o = this.pack(Q, K, raw, len, wid, grey, order, at, null, null, true); o.kind = 'lashes'; o.taper = 1; o.world = raw; o.wid = wid; o.len = len; return o;
   }
   *fuzz(S) {
     if (S.amount <= .01) return null; const R = rng(77), K = 5, lm = this.G.lm, hl = LINE[1]; const nose = [lm[33][0], lm[33][1] + .004, lm[33][2] - .006];
