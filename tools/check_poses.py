@@ -19,7 +19,7 @@ def person(a):
         g.expose_function('keepState', keep); r = g.evaluate("async([d,p,o,s,w])=>{const m=await import('./tools/check_poses.mjs');return m.run(app,d,p,o,s&&keepState,w)}", [dresses, poses, only, bool(to), drawn]); b.close(); return [{'who': who, **x} for x in r], bad, files
 def cloth(r):
     f = []; add = lambda c, t: f.append(t) if c else None
-    add(r['skin']['worst'] > 2, f"skin {r['skin']['worst']} mm out ({r['skin']['n']}) at {r['skin']['where']}"); s = r['shoe']; add(s and s['worst'] > 2, s and f"shoe {s['worst']} mm out ({s['n']}) at {s['where']}")
+    i = r.get('inside') or r['skin']; add(i['worst'] > 2, f"skin {i['worst']} mm out ({i['n']}) at {i['where']}"); s = r.get('insideShoe') or r['shoe']; add(s and s['worst'] > 2, s and f"shoe {s['worst']} mm out ({s['n']}) at {s['where']}")  # tools/check-rs does not know `inside` yet: it still counts bare thighs
     add(r['missing'] > 3, f"{r['missing']} points of skin missing"); add(r['folds'] > 8, f"{r['folds']} sharp folds, e.g. {r['foldAt']}"); add(r['stretch'][2] > 1.8, f"stretched x{r['stretch'][2]}"); add(r['pose'] != 'Crouch' and r['hem'] > 25, f"hem uneven by {r['hem']} mm"); add(r['floor'] < -2, f"hem {-r['floor']} mm in the floor")
     return f
 def faults(r):
