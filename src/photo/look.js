@@ -169,8 +169,8 @@ function hairOf(p, sk, k) {
   let low = -1; for (let y = h - 1; y >= 0; y--) { let s = 0; for (let x = 0; x < w; x++) s += HA[y * w + x] > .5 ? 1 : 0; if (s > .010 * p.res) { low = y; break; } } o.low = low; o.cut = low >= h - 2 || p.box[1] + (low + 2) / p.s >= p.H;
   return o;
 }
-/** `gauge` leaves some of a warm lamp's yellow in the hair, and white hair looked half blond then. So pale hair goes up to half of what is left towards the real colour of the skin (all of it would turn blond hair white), but not past the point where it is as white as white hair. */
-const lessLamp = (H, gauge, tone) => { const r = tone.map((v, e) => max(v, .001) / max(gauge[e], .001)), step = log(r[2] / r[0]), t = step ? clamp(log(.94 * H.rgb[0] / H.rgb[2]) / step, 0, .5) * ss(.1, .2, lum(...H.rgb)) : 0, v = H.rgb.map((x, e) => x * r[e] ** t), g = lum(...H.rgb) / lum(...v); H.rgb = v.map(x => x * g); };
+/** `gauge` leaves some of a warm lamp's yellow in the hair, and white hair looked half blond then. So pale hair goes up to a third of what is left towards the real colour of the skin (more would turn blond hair white), but not past the point where it is as white as white hair. Hair brighter than white hair can be is lit by something else than the face: the skin says nothing about its light. */
+const lessLamp = (H, gauge, tone) => { const r = tone.map((v, e) => max(v, .001) / max(gauge[e], .001)), step = log(r[2] / r[0]), l = lum(...H.rgb), t = step ? clamp(log(.94 * H.rgb[0] / H.rgb[2]) / step, 0, .33) * ss(.1, .2, l) * ss(.7, .5, l) : 0, v = H.rgb.map((x, e) => x * r[e] ** t), g = l / lum(...v); H.rgb = v.map(x => x * g); };
 /** Turns the orientation numbers into chances for straight, wavy, curly and coily hair. */
 function kindsOf(t) { if (!t) return null; const f = t.flow, s = [[.62, .16], [.49, .14], [.31, .08], [.14, .07]].map(([m, d], i) => exp(-.5 * ((i ? f - m : min(0, f - m)) / d) ** 2) / d); const k = s.reduce((a, b) => a + b, 0); return s.map(v => r2(v / k)); }
 /** Finer than it needs to be for colour, too fine for direction: orientation is read at about 1 mm per pixel for every photo. */
