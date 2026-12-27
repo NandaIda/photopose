@@ -95,7 +95,12 @@ export class Human {
   setPerson(p) { this.local = !!p.local; this.personBase = p.base; this.personJoints = p.joints; this.personEyes = p.eyes; this.dirtyShape = true; }
   setFace(n, v) { this.sliders.face[n] = v; this.dirtyShape = true; } setBody(n, v) { this.sliders.body[n] = v; this.dirtyShape = true; }
   /** How much of a body shape a slider asks for: some reach further upwards (meta.bodyGain), e.g. people get heavier by more than they get thinner. */
-  amount(n) { const v = this.sliders.body[n]; return v > 0 ? v * (this.meta.bodyGain?.[n] || 1) : v; }
+  amount(n) {
+    const v = this.sliders.body[n], b = this.sliders.body.bust ?? 0;
+    // the bust's height and firmness are relative to its size: at the smallest size they fade out, so a flat chest is not pulled into a hollow
+    const k = n === 'bustHeight' || n === 'bustFirm' ? Math.max(0, Math.min(1, 1 + b)) : 1;
+    return v * k * (v > 0 ? this.meta.bodyGain?.[n] || 1 : 1);
+  }
   /** Shapes that only several sliders together ask for (meta.bodyMix, made by tools/bodymix.py), e.g. a man's chest and what weight and muscle do to it: how much of each. None of them reaches the head or the feet. */
   mixed() { return (this.meta.bodyMix || []).map(({ of }) => Object.entries(of).reduce((p, [n, sign]) => p * Math.max(0, sign * this.amount(n)), 1)); }
   // ---------- height ----------
