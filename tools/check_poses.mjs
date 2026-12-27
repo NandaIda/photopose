@@ -9,7 +9,7 @@ function nearest(p, a, b, c) {
 }
 /** Positions of all vertices from the graphics card, four numbers each. */
 export function positions(E) { const H = E.human, gl = E.gl, h = Math.ceil(H.nGeo / 512), o = new Float32Array(512 * h * 4), f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, H.posTex.tex || H.posTex, 0); gl.readPixels(0, 0, 512, h, gl.RGBA, gl.FLOAT, o); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); return o; }
-const ARM = j => j >= 8 && j <= 15;
+const ARM = j => j >= 8 && j <= 15 || j >= 26;
 export function measure(E, P = positions(E)) {
   const H = E.human, g = H.extras.find(q => q.on !== false && q.def?.dress), at = i => [P[i * 4], P[i * 4 + 1], P[i * 4 + 2]], all = [], idx = g.idx; for (let i = 0; i < idx.length; i += 3) { const t = [g.rGeo[idx[i]], g.rGeo[idx[i + 1]], g.rGeo[idx[i + 2]]]; if (t[0] !== t[1] && t[1] !== t[2] && t[0] !== t[2]) all.push(t); }
   // only the outside of the cloth: a hem turned in and a facing look at the skin they were made on

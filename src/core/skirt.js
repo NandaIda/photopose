@@ -4,6 +4,7 @@
 // one common outline as long as the cloth is, and that is where the cloth goes. A vertex keeps its share
 // of the way round and its small distance from the outline (folds, the thickness of a hem). The result is taken back through the vertex's own bones and written to human.rest, so that drawing, touching
 // and export need to know nothing of it.
+import { isLeg } from './between.js';
 import { smooth, clamp, sub, scale, xform, rotAbout } from './math.js';
 const STEP = .015, SLOPE = .35, STEEP = 1.3, PAD = .006, ROWS = 84, RAYS = 96, TAU = Math.PI * 2, C = Float64Array.from({ length: RAYS }, (_, k) => Math.cos(k / RAYS * TAU)), S = Float64Array.from({ length: RAYS }, (_, k) => Math.sin(k / RAYS * TAU)), SD = Math.sin(TAU / RAYS), wrap = k => (k + RAYS * 2) % RAYS;
 const middle = (A, o = 0) => [(A[o] - A[o + RAYS / 2]) / 2, (A[o + RAYS / 4] - A[o + RAYS * 3 / 4]) / 2];
@@ -39,12 +40,12 @@ function outside(A, x, y, z, from) { const f = clamp(y / STEP - .5, 0, ROWS - 1.
 export class Skirt {
   constructor(H) { this.h = H; this.key = null; }
   /** Vertices of the legs and feet. */
-  _legs() { const H = this.h; if (this.legs) return this.legs; const L = []; for (let i = H.nHead; i < H.nBody; i++) { let w = 0, t = 0; for (let c = i * 4; c < i * 4 + 4; c++) { t += H.boneWgt[c]; if (H.boneIdx[c] > 15) w += H.boneWgt[c]; } if (w > .6 * t) L.push(i); } return this.legs = L; }
+  _legs() { const H = this.h; if (this.legs) return this.legs; const L = []; for (let i = H.nHead; i < H.nBody; i++) { let w = 0, t = 0; for (let c = i * 4; c < i * 4 + 4; c++) { t += H.boneWgt[c]; if (isLeg(H.boneIdx[c])) w += H.boneWgt[c]; } if (w > .6 * t) L.push(i); } return this.legs = L; }
   /** Lays the dress for the present stance; called when the legs have been solved. True if something moved. */
   fit() {
     const H = this.h, G = H.legs, g = H.extras.find(q => q.on !== false && q.def?.dress && q.still); if (!g) { this.key = null; return false; } const key = `${H.shapeVersion}/${G.version}/${g.off}/${g.id}`; if (key === this.key) return false; this.key = key;
     const L = this._legs(), shoes = H.extras.find(q => q.on !== false && q.def?.kind === 'shoes'), R = H.rest, Q = g.still, n = g.n, T = new Float64Array(12), hip = H.joints[1];
-    /* the blended matrix of a vertex, in T */ const blend = (I, V, o) => { T.fill(0); let t = 0; for (let c = o; c < o + 4; c++) t += V[c]; for (let c = o; c < o + 4; c++) if (V[c]) { const j = I[c], m = j < 16 ? G.base : G.J[j - 16], w = V[c] / t; for (let k = 0; k < 4; k++) for (let r = 0; r < 3; r++) T[k * 3 + r] += w * m[k * 4 + r]; } };
+    /* the blended matrix of a vertex, in T */ const blend = (I, V, o) => { T.fill(0); let t = 0; for (let c = o; c < o + 4; c++) t += V[c]; for (let c = o; c < o + 4; c++) if (V[c]) { const j = I[c], m = !isLeg(j) ? G.base : G.J[j - 16], w = V[c] / t; for (let k = 0; k < 4; k++) for (let r = 0; r < 3; r++) T[k * 3 + r] += w * m[k * 4 + r]; } };
     const legs = (posed, low) => { const P = new Float64Array((L.length + (shoes ? shoes.n : 0)) * 3); let o = 0; const one = (v, I, V, c) => { let x = R[v * 3], y = R[v * 3 + 1], z = R[v * 3 + 2]; if (posed) { blend(I, V, c * 4); [x, y, z] = [T[0] * x + T[3] * y + T[6] * z + T[9], T[1] * x + T[4] * y + T[7] * z + T[10], T[2] * x + T[5] * y + T[8] * z + T[11]]; } if (y < low - .012) return; P[o++] = x; P[o++] = y; P[o++] = z; }; for (const v of L) one(v, H.boneIdx, H.boneWgt, v); if (shoes) for (let i = 0; i < shoes.n; i++) one(shoes.off + i, shoes.boneIdx, shoes.boneWgt, i); return reach(P.subarray(0, o), true); };
     if (this.shape !== H.shapeVersion || this.of !== g) { // how the dress was made
       this.shape = H.shapeVersion; this.of = g; let hem = 9; const P = []; for (let i = 0; i < n; i++) if (Q[i * 3 + 1] < hip + .1) { P.push(Q[i * 3], Q[i * 3 + 1], Q[i * 3 + 2]); hem = Math.min(hem, Q[i * 3 + 1]); } const D = reach(P, false), E = new Float32Array(n * 3), ahead = new Float32Array(n), A = trace(D, 0);

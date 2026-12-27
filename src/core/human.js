@@ -3,6 +3,7 @@
 import { Program, texture, target, fullscreen, FULL_VS, download } from './gl.js';
 import { mul, rotAbout, ident, xform } from './math.js';
 import { Legs, split, NAMES as LEGS, PARENTS, COUNT } from './legs.js';
+import { ARM, isLeg, place, follow } from './between.js';
 import { Skirt } from './skirt.js';
 export const W = 512;                       // width of all per-vertex textures; texel of vertex i = (i & 511, i >> 9)
 const T = { float32: Float32Array, uint32: Uint32Array, int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array, int8: Int8Array };
@@ -10,7 +11,7 @@ export function unpack(meta, buf) {
   const o = {}; for (const [k, a] of Object.entries(meta.arrays)) { const n = a.shape.reduce((x, y) => x * y, 1), r = new T[a.dtype](buf, a.off, n); if (a.scale) { const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = r[i] * a.scale; o[k] = f; } else o[k] = r; } return o;
 }
 /** The feet stay where they stand while the hips sway in breathing and shifting weight (uSway, on top of the pose); what lies between goes along the more, the higher it is. y: height at rest, i and w: joints and weights, M: their matrix. Gives what to add to it. */
-export const STAND = `uniform mat4 uJ[${COUNT}],uSway; uniform vec2 uLegs; mat4 stand(float y,uvec4 i,vec4 w,mat4 M){return clamp((y-uLegs.x)*uLegs.y,0.,1.)*dot(w,vec4(greaterThan(i,uvec4(15))))*((uSway-mat4(1.))*M);}\n`;
+export const STAND = `uniform mat4 uJ[${COUNT}],uSway; uniform vec2 uLegs; mat4 stand(float y,uvec4 i,vec4 w,mat4 M){return clamp((y-uLegs.x)*uLegs.y,0.,1.)*dot(w,vec4(greaterThan(i,uvec4(15)))*vec4(lessThan(i,uvec4(${ARM}))))*((uSway-mat4(1.))*M);}\n`;
 const FS_SKIN = `uniform sampler2D tRest,tWgt; uniform usampler2D tIdx; uniform vec3 uHand; out vec4 o; ${STAND}
 #ifdef CLOTH
 uniform usampler2D tCarry; uniform sampler2D tOff; uniform vec3 uCarry;   /* a top that moves: see src/cloth/sheet.js */
@@ -49,7 +50,7 @@ export class Human {
     this.rtPos = [target(gl, W, 256, ['RGBA32F']), target(gl, W, 256, ['RGBA32F'])]; this.rtNrm = target(gl, W, 256, ['RGBA16F']); this.flip = 0;
     this.pSkin = new Program(gl, 'skinning', FULL_VS, FS_SKIN); this.pCloth = new Program(gl, 'skinning of moving cloth', FULL_VS, FS_SKIN, { CLOTH: 1 }); this.cloth = null;   // see src/cloth/cloth.js
     this.pNrm = new Program(gl, 'normals', FULL_VS, FS_NRM);
-    const own = split(this.nBody, a.base, a.skinIdx, a.skinWgt, 'skin'); this.boneIdx = own.idx; this.boneWgt = own.wgt; /* with the legs; a.skinIdx keeps the model's own joints, by which others tell arms from trunk */ this._static(0, this.nGeo, own.idx, own.wgt, a.ring);
+    place(a.joints); const own = split(this.nBody, a.base, a.skinIdx, a.skinWgt, 'skin'); this.boneIdx = own.idx; this.boneWgt = own.wgt; /* with the legs; a.skinIdx keeps the model's own joints, by which others tell arms from trunk */ this._static(0, this.nGeo, own.idx, own.wgt, a.ring);
     if (a.curlIdx) { const c = a.curlDelta, k = m.arrays.curlDelta.scale; this.curlScale = k; for (let i = 0; i < a.curlIdx.length; i++) { const q = o => Math.round(c[i * 3 + o] / k) + 128; this.cur[a.curlIdx[i] * 4 + 3] = q(0) + 256 * q(1) + 65536 * q(2); } }   // three bytes in the spare channel of the rest texture
     this.J = Array.from({ length: COUNT }, ident); this.Jflat = new Float32Array(COUNT * 16); this.Jlast = new Float32Array(COUNT * 16); this.sway = ident(); this.swayLast = ident(); this.legs = new Legs(this); this.skirt = new Skirt(this); this.head = ident(); this.prevHead = ident();
     this._vao(); this.dirtyShape = true; this.first = true;
@@ -155,7 +156,7 @@ export class Human {
   _rig(trial) {
     const P = this.meta.parents, p = this.joints, G = this.legs; const L = new Float32Array(16); if (!trial) this.prevHead.set(this.head); G.solve(); this.skirt.fit();
     for (let j = 0; j < 16; j++) { if (P[j] < 0) { rotAbout(this.pose.subarray(0, 3), xform(G.base, p), this.sway); for (let k = 0; k < 3; k++) this.sway[12 + k] += this.root[k]; mul(this.sway, G.base, this.J[0]); } else { rotAbout(this.pose.subarray(j * 3, j * 3 + 3), p.subarray(j * 3, j * 3 + 3), L); mul(this.J[P[j]], L, this.J[j]); } this.Jflat.set(this.J[j], j * 16); }
-    G.J.forEach((m, k) => { this.J[16 + k].set(m); this.Jflat.set(m, (16 + k) * 16); }); if (!trial) this.head.set(this.J[5]);
+    G.J.forEach((m, k) => { this.J[16 + k].set(m); this.Jflat.set(m, (16 + k) * 16); }); follow(this.J, p); for (let j = ARM; j < COUNT; j++) this.Jflat.set(this.J[j], j * 16); if (!trial) this.head.set(this.J[5]);
   }
   /** Skin or shoes below the knee as they stand now: [x, y, z, 1 left or -1 right]. Without the sway: feet stand still. */
   feet() {
@@ -165,7 +166,7 @@ export class Human {
   /** Where the skeleton takes a geometry vertex now, without expression and moving cloth. */
   posed(i, o = [0, 0, 0]) {
     let I = this.boneIdx, V = this.boneWgt, k = i * 4; if (i >= this.nBody) { const g = this.extras.find(q => i < q.off + q.n); I = g.boneIdx; V = g.boneWgt; k = (i - g.off) * 4; } const r = this.rest, x = r[i * 3], y = r[i * 3 + 1], z = r[i * 3 + 2]; let a = 0, b = 0, c = 0, t = 0, l = 0;
-    for (let e = k + 4; k < e; k++) { const w = V[k], m = this.J[I[k]]; if (!w) continue; t += w; if (I[k] > 15) l += w; a += w * (m[0] * x + m[4] * y + m[8] * z + m[12]); b += w * (m[1] * x + m[5] * y + m[9] * z + m[13]); c += w * (m[2] * x + m[6] * y + m[10] * z + m[14]); } a /= t; b /= t; c /= t;
+    for (let e = k + 4; k < e; k++) { const w = V[k], m = this.J[I[k]]; if (!w) continue; t += w; if (isLeg(I[k])) l += w; a += w * (m[0] * x + m[4] * y + m[8] * z + m[12]); b += w * (m[1] * x + m[5] * y + m[9] * z + m[13]); c += w * (m[2] * x + m[6] * y + m[10] * z + m[14]); } a /= t; b /= t; c /= t;
     if (l) { const h = l / t * Math.min(1, Math.max(0, (y - .08) / (this.joints[1] - .08))), q = xform(this.sway, [a, b, c]); a += h * (q[0] - a); b += h * (q[1] - b); c += h * (q[2] - c); } o[0] = a; o[1] = b; o[2] = c; return o;
   }
   /** Call once per frame after changing expr / pose / sliders. dt: seconds since the last call. */

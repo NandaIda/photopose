@@ -2,10 +2,11 @@
 // The place of the wrist, the turn of the hand and the bend of every finger are looked for together, so that the ball of the thumb, the edge of the hand, the knuckles and the
 // fingers lie on the surface and nothing is below it (Gauss-Newton on distances to the tangent planes). The result is kept as the hips see it, so breathing and swaying cost nothing.
 // Which bone moves which vertex, hinges and places that touch: assets/hands.*, made by tools/bake_hands.py.
+import { isLeg } from '../core/between.js';
 import { ident, mul, rotAbout, xform, sub, add, scale, dot, cross, norm, len, clamp, smooth } from '../core/math.js';
 /** Places along the forearm where its thickness is measured, from the elbow. */
 export const ALONG = [.03, .16, .3, .45, .65, .85];
-const CELL = .012, FAR = .07, REST = .002, ARM = j => j > 7 && j < 16, NP = 16; // cells, how far a surface is looked for, the air under a hand
+const CELL = .012, FAR = .07, REST = .002, ARM = j => j > 7 && !isLeg(j), NP = 16; // cells, how far a surface is looked for, the air under a hand
 const dir = (m, v) => xform(m, v, 0), back = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[4] * v[0] + m[5] * v[1] + m[6] * v[2], m[8] * v[0] + m[9] * v[1] + m[10] * v[2]];
 /** Least and most extra bend of the joints of a finger, in radians: at the knuckle, in the middle (the last joint follows with a part of it). */
 const LIMIT = f => f ? [-.42, .75, -.38, .95] : [-.35, .4, -.3, .5], TIP = .6;
@@ -90,7 +91,7 @@ class Crown extends Surface {
 const HERE = ident(), THICK = 160;
 
 export class Contact {
-  constructor(H) { this.h = H; this.going = [false, false]; /* still on the way */ this.time = 7; /* milliseconds a picture for the last look */ this.slots = {}; /* one a hand and place: on the way from the thigh to the hip both are asked in every picture */  this.given = [new Float32Array(15), new Float32Array(15)]; H.reshaped = () => { for (const e of [0, 1]) if (this.given[e].some(v => v)) this.bend(e, this.given[e].slice(), this.grips?.[e]); }; /* a new shape starts with straight fingers */ }
+  constructor(H) { this.h = H; this.going = [false, false]; /* still on the way */ this.time = 14; /* milliseconds a picture for the last look */ this.slots = {}; /* one a hand and place: on the way from the thigh to the hip both are asked in every picture */  this.given = [new Float32Array(15), new Float32Array(15)]; H.reshaped = () => { for (const e of [0, 1]) if (this.given[e].some(v => v)) this.bend(e, this.given[e].slice(), this.grips?.[e]); }; /* a new shape starts with straight fingers */ }
   /** One hand as it was made for this body: places that touch and places that must stay outside, with their weights on the finger bones. */
   _hand(e) {
     const H = this.h, A = H.hands; if (this.shape !== H.shapeVersion) { this.shape = H.shapeVersion; this.hands = []; } if (this.hands[e]) return this.hands[e]; const R = H.rest, T = H.template, idx = A['idx' + e], at = new Map(); idx.forEach((v, i) => at.set(v, i));
@@ -112,20 +113,21 @@ export class Contact {
     const H = this.h, K = this.slot(e, key.split('/')[0]), own = K.surface.own, P = own ? HERE : H.J[0], h = this._hand(e), base = H.shapeVersion + '/' + H.nGeo + '/' + (own ? H.mane?.id : H.extras.map(g => g.id + g.on)), all = base + key + '/' + (own ? '' : H.legs.version) + '/' + grip.toFixed(3), fresh = K.key !== all, S = own ? [0] : [0, 1, 2].map(i => back(P, [H.J[2][i * 4], H.J[2][i * 4 + 1], H.J[2][i * 4 + 2]])).flat(), moved = K.S && !K.due && S.some((x, i) => Math.abs(x - K.S[i]) > .012); /* the trunk bends by more than a breath */
     const warm = K.base === base && (K.best?.r || K.r), aim = p => dir(rotAbout(scale(line(0)[1], K.turn * (e ? -1 : 1)), [0, 0, 0]), u(p)), at = Object.assign((more = 0) => line(more, K.lift), line), go = (from, ...o) => this._solve(e, h, at, aim, region, grip, from, ...o), last = from => this._run(e, h, at, aim, region, grip, from, 3, true), good = r => r ? r.touch - (r.deep > .001 ? 1 + r.deep * 1e3 : 0) : -99; /* free comes first, then how much touches */
     let wait = false; if (warm && (K.key !== all || moved) && (K.late = !K.late)) { wait = true; /* on the way the hands take turns, a picture each */ }
-    else if (K.key !== all || moved) { K.key = all; K.job = null; if (K.base !== base) { K.give = 0; K.turn = K.lift = 0; K.best = null; } if (K.best) { K.turn = K.best.turn; K.lift = K.best.lift; } K.turn ||= 0; K.lift ||= 0; K.base = base; K.S = S; K.r = go(warm) || go(null); K.due = K.r ? fresh ? 5 : 2 : 0; /* nothing there: no hand, and nothing to wait for */ K.tries = fresh ? 0 : STARTS.length; /* a trunk that only moved a little asks for no new search */ K.best = null; }
+    else if (K.key !== all || moved) { K.key = all; K.job = null; if (K.base !== base) { K.give = 0; K.turn = K.lift = 0; K.best = null; } if (K.best) { K.turn = K.best.turn; K.lift = K.best.lift; } K.turn ||= 0; K.lift ||= 0; K.base = base; K.S = S; K.r = go(warm) || go(null); K.due = K.r ? fresh ? 5 : 2 : 0; /* nothing there: no hand, and nothing to wait for */ K.tries = fresh ? 0 : STARTS.length; /* a trunk that only moved a little asks for no new search */ K.best = K.show = null; }
     else if (K.due > 0 && K.r) { let got = null; // three steps a picture; a few more once it stands still, and then every point of the hand is looked at
       if (K.due > 1) { K.due--; K.r = go(K.r, 3) || K.r; } else { K.job ||= last(K.r); const t = performance.now(); let q; do q = K.job.next(); while (!q.done && performance.now() - t < this.time); if (q.done) { K.job = null; K.due = 0; got = q.value; K.r = got || K.r; } }
       if (!K.due) { // a hand that hardly touches has got stuck: it starts afresh, from a little further along, with the fingers pointing a little to one side or the other, and the best stays
         if (good(got) > good(K.best?.r)) K.best = { r: K.r, turn: K.turn, lift: K.lift };
         let r = null; while (!r && good(K.best?.r) < .62 && K.tries < STARTS.length) { [K.turn, K.lift] = STARTS[K.tries++]; r = go(null, 6); } if (r) { K.r = r; K.due = 6; } else if (K.best) { K.r = K.best.r; K.turn = K.best.turn; K.lift = K.best.lift; }
+        if (!r || !K.show) K.show = K.best?.r || K.r; /* seen are only the first place and the last one, not every better one between: a hand moves once at most */
       }
     }
-    K.going = wait || K.due > 0; this.going[e] ||= K.going; /* on the way from one place to another both count */ const r = K.best?.r || K.r; return r && { hand: mul(turnOf(P), r.R), at: own ? r.t : this._sway(xform(H.legs.base, r.u), r.sway), bend: r.bend };
+    K.going = wait || K.due > 0; this.going[e] ||= K.going; /* on the way from one place to another both count */ const r = K.show || K.best?.r || K.r; return r && { hand: mul(turnOf(P), r.R), at: own ? r.t : this._sway(xform(H.legs.base, r.u), r.sway), bend: r.bend };
   }
   /** What the sway of the body makes of a point that goes along with a share of it: the hips with all, the knees with about half (human.posed does the same). */
   _sway(p, k, M = this.h.sway) { return add(p, scale(sub(xform(M, p), p), k)); }
   /** That share for a vertex. */
-  _share(v) { const H = this.h, g = v < H.nBody ? null : H.extras.find(q => v >= q.off && v < q.off + q.n), I = g ? g.boneIdx : H.boneIdx, V = g ? g.boneWgt : H.boneWgt, o = (g ? v - g.off : v) * 4; let t = 0, l = 0; for (let k = o; k < o + 4; k++) { t += V[k]; if (I[k] > 15) l += V[k]; } l /= t || 1; return 1 - l + l * clamp((H.rest[v * 3 + 1] - .08) / (H.joints[1] - .08)); }
+  _share(v) { const H = this.h, g = v < H.nBody ? null : H.extras.find(q => v >= q.off && v < q.off + q.n), I = g ? g.boneIdx : H.boneIdx, V = g ? g.boneWgt : H.boneWgt, o = (g ? v - g.off : v) * 4; let t = 0, l = 0; for (let k = o; k < o + 4; k++) { t += V[k]; if (isLeg(I[k])) l += V[k]; } l /= t || 1; return 1 - l + l * clamp((H.rest[v * 3 + 1] - .08) / (H.joints[1] - .08)); }
   _solve(...a) { const g = this._run(...a); for (;;) { const q = g.next(); if (q.done) return q.value; } }
   /** The search itself. The last look at every point takes too long for one picture, so there it stops now and then to be gone on with in the next; it keeps to the surface it began with. */
   *_run(e, h, line, u, region, grip, warm, steps = warm ? 2 : 5, final = false) {

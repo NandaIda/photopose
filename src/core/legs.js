@@ -2,7 +2,9 @@
 // from where a vertex lies at rest. Skin and clothes ask the same function, so they bend alike, and nothing about it is stored: people, files and garments stay as they were.
 // The feet are put on the floor first; the hips then stand as high as the legs reach, and the knees follow.
 import { ident, mul, rotAbout, xform, sub, add, scale, dot, cross, norm, len, smooth, clamp } from './math.js';
-export const FIRST = 16, NAMES = ['left_thigh', 'left_knee', 'left_ankle', 'left_toes', 'right_thigh', 'right_knee', 'right_ankle', 'right_toes'], PARENTS = [0, 16, 17, 18, 0, 20, 21, 22], COUNT = FIRST + NAMES.length;
+import { spread, halfKnee, settle, NAMES as MORE, PARENTS as THEIRS, COUNT } from './between.js';
+export { COUNT };
+export const FIRST = 16, OWN = ['left_thigh', 'left_knee', 'left_ankle', 'left_toes', 'right_thigh', 'right_knee', 'right_ankle', 'right_toes'], NAMES = [...OWN, ...MORE], PARENTS = [0, 16, 17, 18, 0, 20, 21, 22, ...THEIRS];
 /** Places in the left leg of the template. The knee stands a little before the line from hip to ankle: that is the way it bends. */
 const AT = [[.090, .875, .010], [.108, .475, -.001], [.126, .078, -.050], [.150, .018, .075]], DIR = norm([AT[3][0] - AT[2][0], 0, AT[3][2] - AT[2][2]]), REACH = [.05, .035, .025, .03];
 /** How far forward along the foot a point lies, from the ball of the toes. x is counted outwards. */
@@ -19,7 +21,7 @@ export function split(n, pos, I, V, what, dress, full = 255) {
     const o = i * 4; let hip = 0, sum = 0; for (let k = o; k < o + 4; k++) { sum += V[k]; if (I[k] === 0) hip += V[k]; } if (!(hip > 0) || pos[i * 3 + 1] > 1.05) continue; const h = shares(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], what, dress); if (h[0] <= 0) continue;
     s.fill(0); for (let k = o; k < o + 4; k++) s[I[k]] += V[k] / sum; const w = s[0] * h[0]; s[0] -= w; for (let k = 0; k < 4; k++) { s[FIRST + k] = w * h[1] * h[2 + k]; s[FIRST + 4 + k] = w * (1 - h[1]) * h[2 + k]; }
     let t = 0; const L = []; for (let c = 0; c < 4; c++) { let b = 0; for (let j = 1; j < COUNT; j++) if (s[j] > s[b]) b = j; L.push([b, s[b]]); t += s[b]; s[b] = 0; } let left = full; for (let c = 3; c >= 0; c--) { const v = c ? (full === 255 ? Math.round(L[c][1] / t * full) : L[c][1] / t * full) : left; J[o + c] = v ? L[c][0] : 0; W[o + c] = v; left -= v; }
-  } return { idx: J, wgt: W };
+  } spread(n, pos, J, W, full, dress); return { idx: J, wgt: W };
 }
 /** Everything a stance is made of; metres and radians. Hips: aside, down, ahead, tilt (their left side up), turn (to their left), bend (forwards). Each foot: out, ahead, lift, turn (toes outwards), heel (up), knee (outwards). */
 export const REST = () => ({ aside: 0, down: 0, ahead: 0, tilt: 0, turn: 0, bend: 0, feet: [0, 1].map(() => ({ out: 0, ahead: 0, lift: 0, turn: 0, heel: 0, knee: 0 })) });
@@ -28,7 +30,7 @@ const turnOf = (r, v) => xform(r, v, 0), about = (axis, a) => rotAbout(scale(axi
 const frames = (a, b) => { const o = ident(); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) o[c * 4 + r] = a.reduce((s, v, k) => s + b[k][r] * v[c], 0); return o; };
 
 export class Legs {
-  constructor(H) { this.h = H; this.stance = REST(); this.base = ident(); this.J = NAMES.map(ident); this.floor = 0; this.tip = 0; this.rise = 0; this.version = 0; this.at = AT; this.key = null; }
+  constructor(H) { this.h = H; this.stance = REST(); this.base = ident(); this.J = [...OWN, 0, 0].map(ident); /* the last two: half a bend for each knee */ this.floor = 0; this.tip = 0; this.rise = 0; this.version = 0; this.at = AT; this.key = null; }
   /** The skin that says where each joint is, once. */
   _rings() { const { template: T, nHead, nBody } = this.h; return this.rings ||= [1, -1].map(s => AT.map((p, k) => { const L = []; for (let i = nHead; i < nBody; i++) { const x = T[i * 3] * s, y = T[i * 3 + 1], z = T[i * 3 + 2]; if (x < 0 || x > .2 || k === 0 && (x < .03 || this.h.a.skinIdx[i * 4] > 8)) continue; const d = k < 3 ? Math.abs(y - p[1]) : y < .06 ? Math.abs(along(x, z)) : 9; if (d < REACH[k] && (k !== 2 || z < .0)) L.push(i); } return L; })); }
   /** The lowest places of a sole from heel to toe, at rest: [x, y, z, share of the toes]. The shoe if one is worn. */
@@ -46,7 +48,7 @@ export class Legs {
       F.tip = 0; if (shoe?.def.heel) { let a = 0, b = 1.1; for (let k = 0; k < 24; k++) { const m = (a + b) / 2; this._low(F, m, m, false) < this._low(F, m, m, true) ? a = m : b = m; } F.tip = a; } // a high heel: the foot tilts until heel and ball both touch
       F.low = this._low(F, F.tip, F.tip); const ax = sub(at[2], at[0]); F.reach = len(ax); F.l1 = len(sub(at[1], at[0])); F.l2 = len(sub(at[2], at[1])); F.a = norm(ax); const k = sub(at[1], at[0]); F.p = norm(sub(k, scale(F.a, dot(k, F.a)))); F.n = cross(F.a, F.p); return F;
     });
-    this.floor = Math.min(...this.feet.map(F => F.low)); this.tip = this.feet[0].tip; for (const [e, F] of this.feet.entries()) F.at.forEach((p, k) => H.joints.set(p, (FIRST + e * 4 + k) * 3)); this.key = null; this.first = true;
+    this.floor = Math.min(...this.feet.map(F => F.low)); this.tip = this.feet[0].tip; for (const [e, F] of this.feet.entries()) F.at.forEach((p, k) => H.joints.set(p, (FIRST + e * 4 + k) * 3)); settle(H.joints); this.key = null; this.first = true;
   }
   /** Where the ankle of a foot is (0 left, 1 right). */
   foot(e) { return xform(this.J[e * 4 + 2], this.feet[e].at[2]); }
@@ -64,7 +66,7 @@ export class Legs {
       const bent = smooth(0, .08, 1 - d / F.reach), ahead = norm(sub(F.dir, scale(F.a, dot(F.dir, F.a)))), p0 = norm(add(scale(F.p, 1 - bent), scale(ahead, bent))), n0 = cross(F.a, p0); /* at rest a heavy leg bows sideways; once it bends, the knee goes where the foot points */
       const a0 = turnOf(Rp, F.a), v = cross(a0, a), c = dot(a0, a), q = len(v) > 1e-7 ? rotAbout(scale(norm(v), Math.atan2(len(v), c)), [0, 0, 0]) : ident(), p = turnOf(about(a, -F.s * (f.knee + .5 * (f.turn - F.s * S.turn))), turnOf(q, turnOf(Rp, p0))), n = cross(a, p);
       const x = (F.l1 ** 2 - F.l2 ** 2 + d * d) / (2 * d), y = Math.sqrt(Math.max(0, F.l1 ** 2 - x * x)), knee = add(hip, add(scale(a, x), scale(p, y))), end = add(hip, scale(a, d)), bone = (A0, B0, A, B) => { const u0 = norm(sub(B0, A0)), u = norm(sub(B, A)); return move(frames([u0, norm(cross(n0, u0)), cross(u0, norm(cross(n0, u0)))], [u, norm(cross(n, u)), cross(u, norm(cross(n, u)))]), A0, A); };
-      this.J[e * 4].set(bone(F.at[0], F.at[1], hip, knee)); this.J[e * 4 + 1].set(bone(F.at[1], F.at[2], knee, end)); this.J[e * 4 + 2].set(foot); this.J[e * 4 + 3].set(toe);
+      this.J[e * 4].set(bone(F.at[0], F.at[1], hip, knee)); this.J[e * 4 + 1].set(bone(F.at[1], F.at[2], knee, end)); this.J[e * 4 + 2].set(foot); this.J[e * 4 + 3].set(toe); halfKnee(this.J[8 + e], this.J[e * 4], this.J[e * 4 + 1], F.at[1]);
     });
   }
 }
