@@ -233,12 +233,12 @@ export class Engine {
 export class MeshMaterial {
   constructor(engine, { name, vertex, fragment, uniforms = () => ({}), draw, castShadow = true, clip = false, cull = true, defines = {}, visible, id = 0 }) {
     this.name = name; this.uniforms = uniforms; this._draw = draw; this.castShadow = castShadow; this.cull = cull; this.visible = visible; const gl = engine.gl;
-    const VS = `${VERTEX}\n${vertex}\nout vec3 vP,vN;out vec2 vUV;out vec4 vC,vQ;uniform int uLight;
+    const VS = `${VERTEX}\nfloat behind=0.; /* metres further away than it is, for the depth test only */\n${vertex}\nout vec3 vP,vN;out vec2 vUV;out vec4 vC,vQ;uniform int uLight;
 void main(){vec3 P,N,Q;vec2 uv;geometry(P,N,Q,uv);vP=P;vUV=uv;
 #ifdef SHADOW
 gl_Position=uLMat[uLight]*vec4(P,1.);vN=vec3(0);
 #else
-gl_Position=uVP*vec4(P,1.);vN=N;
+gl_Position=uVP*vec4(P,1.);vN=N;if(behind>0.){vec4 q=uVP*vec4(P-vec3(uView[0].z,uView[1].z,uView[2].z)*behind,1.);gl_Position.z=q.z/q.w*gl_Position.w;}
 #endif
 #ifdef SHADE
 vC=uVPnj*vec4(P,1.);vQ=uPrevVP*vec4(Q,1.);

@@ -93,6 +93,8 @@ export class Human {
     const gl = this.gl, x = this.a.idx_skinBody, g = this.a.rGeo, R = this.range.skinBody; let n = 0; const o = new Uint32Array(x.length); for (let i = 0; i < x.length; i += 3) if (!mask || !(mask[g[x[i]]] && mask[g[x[i + 1]]] && mask[g[x[i + 2]]])) { o[n++] = x[i]; o[n++] = x[i + 1]; o[n++] = x[i + 2]; }
     gl.bindVertexArray(this.vao); gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER, R.off, o.subarray(0, n)); gl.bindVertexArray(null); R.count = n;
   }
+  /** Skin under a sleeve or a hem that moves: drawn this much (metres, one value per body vertex) further away than it is, so that cloth it comes through by a little still covers it, and it is there when the cloth uncovers it. Kept below zero in the channel of the rest texture that closes the fingers. */
+  setUnder(far) { const c = this.cur; for (let i = this.nHead; i < this.nBody; i++) if (c[i * 4 + 3] <= 0) c[i * 4 + 3] = far ? -far[i] : 0; this.uploadRest(this.nHead, this.nBody - this.nHead); }
   setPerson(p) { this.local = !!p.local; this.personBase = p.base; this.personJoints = p.joints; this.personEyes = p.eyes; this.dirtyShape = true; }
   setFace(n, v) { this.sliders.face[n] = v; this.dirtyShape = true; } setBody(n, v) { this.sliders.body[n] = v; this.dirtyShape = true; }
   /** How much of a body shape a slider asks for: some reach further upwards (meta.bodyGain), e.g. people get heavier by more than they get thinner. */

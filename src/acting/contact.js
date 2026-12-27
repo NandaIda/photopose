@@ -15,7 +15,8 @@ const STARTS = [[0, 0], [0, .03], [.45, .03], [-.45, .03], [.45, 0], [-.45, 0], 
 
 /** Skin and clothes near a hand, as they stand now. */
 class Surface {
-  constructor(H) { this.h = H; this.worn = null; }
+  constructor(H) { this.h = H; this.worn = null; this.side = -.03; /* how far over the middle */ }
+  _at(v, o) { this.h.posed(v, o); }
   /** Triangles that a hand could lie on, per layer: the skin of trunk and legs, then every garment from outside. */
   _layers() {
     const H = this.h, worn = H.extras.map(g => `${g.id}${g.off}${g.on}`).join() + H.nGeo; if (worn === this.worn) return this.layers; this.worn = worn; const T = H.template, out = [];
@@ -31,8 +32,8 @@ class Surface {
   /** Takes in what is near one side of the body between two heights (as it was made). */
   build(q, y0, y1) {
     const H = this.h, P = this.p ||= new Float32Array(H.capacity * 3), N = this.n ||= new Float32Array(H.capacity * 3), at = this.at ||= new Int32Array(H.capacity).fill(-1), R = H.rest, o = [0, 0, 0], L = this._layers(), S = this.stamp = (this.stamp | 0) + 1; let lo = [9, 9, 9], hi = [-9, -9, -9];
-    const key = [H.shapeVersion, H.nGeo, y0, y1, q].join('/'); if (key !== this.listKey || L !== this.listOf) { this.listKey = key; this.listOf = L; const list = this.list = { tri: [], lay: [], v: [] }; L.forEach((l, n) => { for (let i = 0; i < l.tri.length; i += 3) { let ok = true; for (let k = 0; k < 3 && ok; k++) { const v = l.tri[i + k], y = l.y(v); if (y < y0 || y > y1 || R[v * 3] * q < -.03) ok = false; } if (!ok) continue; for (let k = 0; k < 3; k++) { const v = l.tri[i + k]; if (at[v] !== S) { at[v] = S; list.v.push(v); } list.tri.push(v); } list.lay.push(n); } }); this.hint = null; }
-    const { tri, lay } = this.list; for (const v of this.list.v) { H.posed(v, o); for (let c = 0; c < 3; c++) { P[v * 3 + c] = o[c]; N[v * 3 + c] = 0; if (o[c] < lo[c]) lo[c] = o[c]; if (o[c] > hi[c]) hi[c] = o[c]; } }
+    const key = [H.shapeVersion, H.nGeo, y0, y1, q].join('/'); if (key !== this.listKey || L !== this.listOf) { this.listKey = key; this.listOf = L; const list = this.list = { tri: [], lay: [], v: [] }; L.forEach((l, n) => { for (let i = 0; i < l.tri.length; i += 3) { let ok = true; for (let k = 0; k < 3 && ok; k++) { const v = l.tri[i + k], y = l.y(v); if (y < y0 || y > y1 || R[v * 3] * q < this.side) ok = false; } if (!ok) continue; for (let k = 0; k < 3; k++) { const v = l.tri[i + k]; if (at[v] !== S) { at[v] = S; list.v.push(v); } list.tri.push(v); } list.lay.push(n); } }); this.hint = null; }
+    const { tri, lay } = this.list; for (const v of this.list.v) { this._at(v, o); for (let c = 0; c < 3; c++) { P[v * 3 + c] = o[c]; N[v * 3 + c] = 0; if (o[c] < lo[c]) lo[c] = o[c]; if (o[c] > hi[c]) hi[c] = o[c]; } }
     const D = this.dim = [0, 1, 2].map(c => Math.floor((hi[c] - lo[c]) / CELL) + 1), n = lay.length; this.lo = lo; const cells = D[0] * D[1] * D[2]; if (!(this.head?.length > cells)) this.head = new Int32Array(Math.ceil(cells * 1.3) + 1); const head = this.head.fill(0); this.tri = tri; this.lay = lay; if (this.seen?.length !== n) { this.seen = new Int32Array(n); this.flat = new Float32Array(n * 3); this.ball = new Float32Array(n * 4); this.box = new Int16Array(n * 6); } this.rims = L.map(l => l.rim); this.layersN = L.length;
     const F = this.flat, B = this.ball, box = this.box, [l0, l1, l2] = lo, d1 = D[1], d2 = D[2], { max, sqrt } = Math; // written out, without min and max, which take twice as long: this is most of the work of a picture in which a hand moves
     for (let t = 0; t < n; t++) {
@@ -74,6 +75,20 @@ class Surface {
   }
 }
 
+/** The hair on the crown, as a surface: the skin of the head moved out to where the hair gets dense (hair.js keeps how dense it is as a grid). In the space of the head as it was made, so a nod changes nothing. */
+class Crown extends Surface {
+  constructor(H) { super(H); this.side = -.12; this.own = true; }
+  _layers() {
+    const H = this.h, r = H.a.rGeo, I = H.a.idx_skinHead, R = H.rest, y0 = H.eyes[0][1] - .01, key = H.shapeVersion + '/' + H.mane?.id; if (key === this.worn) return this.layers; this.worn = key; const tri = [], N = new Map(); for (let i = 0; i < I.length; i += 3) { const t = [r[I[i]], r[I[i + 1]], r[I[i + 2]]]; if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2] || t.some(v => R[v * 3 + 1] < y0)) continue; tri.push(...t); const p = t.map(v => [R[v * 3], R[v * 3 + 1], R[v * 3 + 2]]), n = cross(sub(p[1], p[0]), sub(p[2], p[0])); for (const v of t) N.set(v, add(N.get(v) || [0, 0, 0], n)); }
+    const M = H.mane, thick = p => { if (!M || M.none) return 0; const i = p.map((x, c) => Math.floor((x - M.lo[c]) / M.ext[c] * M.size[c])); return i.some((x, c) => x < 0 || x >= M.size[c]) ? 0 : M.data[2 * (i[0] + M.size[0] * (i[1] + M.size[1] * i[2]))]; }, far = new Map();
+    for (const [v, n] of N) { const p = [R[v * 3], R[v * 3 + 1], R[v * 3 + 2]], d = scale(norm(add(scale(norm(n), .5), scale(norm(sub(p, [0, y0 + .02, H.eyes[0][2] - .09])), .5))), 1); let h = 0, sum = 0; for (let s = .07; s > 0; s -= .003) { sum += thick(add(p, scale(d, s))); if (sum > THICK) { h = s; break; } } far.set(v, [d, h]); N.set(v, d); }
+    for (let k = 0; k < 6; k++) { const S = new Map(); for (let i = 0; i < tri.length; i += 3) { const m = (far.get(tri[i])[1] + far.get(tri[i + 1])[1] + far.get(tri[i + 2])[1]) / 3; for (let c = 0; c < 3; c++) { const q = S.get(tri[i + c]) || [0, 0]; q[0] += m; q[1]++; S.set(tri[i + c], q); } } for (const [v, q] of S) far.get(v)[1] = q[0] / q[1]; } // single locks do not count
+    this.far = far; return this.layers = [{ tri, y: () => 1 }];
+  }
+  _at(v, o) { const [d, h] = this.far.get(v), R = this.h.rest; for (let c = 0; c < 3; c++) o[c] = R[v * 3 + c] + d[c] * h; }
+}
+const HERE = ident(), THICK = 160;
+
 export class Contact {
   constructor(H) { this.h = H; this.going = [false, false]; /* still on the way */ this.time = 7; /* milliseconds a picture for the last look */ this.slots = {}; /* one a hand and place: on the way from the thigh to the hip both are asked in every picture */  this.given = [new Float32Array(15), new Float32Array(15)]; H.reshaped = () => { for (const e of [0, 1]) if (this.given[e].some(v => v)) this.bend(e, this.given[e].slice(), this.grips?.[e]); }; /* a new shape starts with straight fingers */ }
   /** One hand as it was made for this body: places that touch and places that must stay outside, with their weights on the finger bones. */
@@ -88,13 +103,13 @@ export class Contact {
   _all(e) { const H = this.h, A = H.hands, R = H.rest, k0 = H.curlScale || 0, at = new Map(), out = []; A['idx' + e].forEach((v, i) => at.set(v, i)); for (let v = H.nHead; v < H.nBody; v++) { let w = 0; for (let k = v * 4; k < v * 4 + 4; k++) if (H.a.skinIdx[k] === (e ? 15 : 11)) w += H.a.skinWgt[k]; if (w < 128) continue; const i = at.get(v), b = [], c = H.cur[v * 4 + 3]; if (i !== undefined) for (let k = 0; k < 4; k++) { const g = A['wgt' + e][i * 4 + k] / 255; if (g > 0) b.push([A['bone' + e][i * 4 + k], g]); } out.push({ p: [R[v * 3], R[v * 3 + 1], R[v * 3 + 2]], c: c > 0 ? [((c & 255) - 128) * k0, ((c >> 8 & 255) - 128) * k0, ((c >> 16) - 128) * k0] : [0, 0, 0], b }); } return out; }
   /** How thick the forearm is, from the elbow to the wrist. */
   thick(e) { const h = this._hand(e); if (h.thick) return h.thick; const H = this.h, j = e ? 14 : 10, A = Array.from(H.joints.subarray(j * 3, j * 3 + 3)), d = sub(h.W, A), l = dot(d, d), L = ALONG.map(() => []); for (let v = H.nHead; v < H.nBody; v++) { let w = 0; for (let k = v * 4; k < v * 4 + 4; k++) if (H.a.skinIdx[k] === j || H.a.skinIdx[k] === j + 1) w += H.a.skinWgt[k]; if (w < 200) continue; const p = sub([H.rest[v * 3], H.rest[v * 3 + 1], H.rest[v * 3 + 2]], A), t = dot(p, d) / l; ALONG.forEach((q, i) => { if (Math.abs(t - q) < .06) L[i].push(len(sub(p, scale(d, t)))); }); } return h.thick = L.map((l, i) => l.length ? l.sort((a, b) => a - b)[Math.floor(l.length * (i > 3 ? .5 : .9))] : .03); } // by the wrist, which lies flat, its middle thickness
-  slot(e, place) { return this.now = this.slots[place + e] ||= { late: !!e, surface: new Surface(this.h) }; }
+  slot(e, place) { return this.now = this.slots[place + e] ||= { late: !!e, surface: new (place === 'hair' ? Crown : Surface)(this.h) }; }
   /** How every finger bone is turned, in the space of the hand at rest. bend: 15 angles, three a finger. */
   _bones(h, bend) { const M = []; for (let b = 0; b < 15; b++) { const m = rotAbout(scale(h.axis[b], bend[b]), h.piv[b]); M.push(b % 3 ? mul(M[b - 1], m) : m); } return M; }
   /** Lays hand e down. from, way: a line from outside towards the body, whose first hit is where the palm goes; u: where the fingers point; region: heights as made; grip: how far the fingers are closed anyway. slide(palm's place, wrist) may ask for another line.
       Gives the turn of the hand, the place of the wrist and 15 bends, or null if there is nothing to lie on. */
   lay(e, key, { line, u, region, grip }) {
-    const H = this.h, K = this.slot(e, key.split('/')[0]), P = H.J[0], h = this._hand(e), base = H.shapeVersion + '/' + H.nGeo + '/' + H.extras.map(g => g.id + g.on), all = base + key + '/' + H.legs.version + '/' + grip.toFixed(3), fresh = K.key !== all, S = [0, 1, 2].map(i => back(P, [H.J[2][i * 4], H.J[2][i * 4 + 1], H.J[2][i * 4 + 2]])).flat(), moved = K.S && !K.due && S.some((x, i) => Math.abs(x - K.S[i]) > .012); /* the trunk bends by more than a breath */
+    const H = this.h, K = this.slot(e, key.split('/')[0]), own = K.surface.own, P = own ? HERE : H.J[0], h = this._hand(e), base = H.shapeVersion + '/' + H.nGeo + '/' + (own ? H.mane?.id : H.extras.map(g => g.id + g.on)), all = base + key + '/' + (own ? '' : H.legs.version) + '/' + grip.toFixed(3), fresh = K.key !== all, S = own ? [0] : [0, 1, 2].map(i => back(P, [H.J[2][i * 4], H.J[2][i * 4 + 1], H.J[2][i * 4 + 2]])).flat(), moved = K.S && !K.due && S.some((x, i) => Math.abs(x - K.S[i]) > .012); /* the trunk bends by more than a breath */
     const warm = K.base === base && (K.best?.r || K.r), aim = p => dir(rotAbout(scale(line(0)[1], K.turn * (e ? -1 : 1)), [0, 0, 0]), u(p)), at = Object.assign((more = 0) => line(more, K.lift), line), go = (from, ...o) => this._solve(e, h, at, aim, region, grip, from, ...o), last = from => this._run(e, h, at, aim, region, grip, from, 3, true), good = r => r ? r.touch - (r.deep > .001 ? 1 + r.deep * 1e3 : 0) : -99; /* free comes first, then how much touches */
     let wait = false; if (warm && (K.key !== all || moved) && (K.late = !K.late)) { wait = true; /* on the way the hands take turns, a picture each */ }
     else if (K.key !== all || moved) { K.key = all; K.job = null; if (K.base !== base) { K.give = 0; K.turn = K.lift = 0; K.best = null; } if (K.best) { K.turn = K.best.turn; K.lift = K.best.lift; } K.turn ||= 0; K.lift ||= 0; K.base = base; K.S = S; K.r = go(warm) || go(null); K.due = K.r ? fresh ? 5 : 2 : 0; /* nothing there: no hand, and nothing to wait for */ K.tries = fresh ? 0 : STARTS.length; /* a trunk that only moved a little asks for no new search */ K.best = null; }
@@ -105,7 +120,7 @@ export class Contact {
         let r = null; while (!r && good(K.best?.r) < .62 && K.tries < STARTS.length) { [K.turn, K.lift] = STARTS[K.tries++]; r = go(null, 6); } if (r) { K.r = r; K.due = 6; } else if (K.best) { K.r = K.best.r; K.turn = K.best.turn; K.lift = K.best.lift; }
       }
     }
-    K.going = wait || K.due > 0; this.going[e] ||= K.going; /* on the way from one place to another both count */ const r = K.best?.r || K.r; return r && { hand: mul(turnOf(P), r.R), at: this._sway(xform(H.legs.base, r.u), r.sway), bend: r.bend };
+    K.going = wait || K.due > 0; this.going[e] ||= K.going; /* on the way from one place to another both count */ const r = K.best?.r || K.r; return r && { hand: mul(turnOf(P), r.R), at: own ? r.t : this._sway(xform(H.legs.base, r.u), r.sway), bend: r.bend };
   }
   /** What the sway of the body makes of a point that goes along with a share of it: the hips with all, the knees with about half (human.posed does the same). */
   _sway(p, k, M = this.h.sway) { return add(p, scale(sub(xform(M, p), p), k)); }
@@ -114,7 +129,7 @@ export class Contact {
   _solve(...a) { const g = this._run(...a); for (;;) { const q = g.next(); if (q.done) return q.value; } }
   /** The search itself. The last look at every point takes too long for one picture, so there it stops now and then to be gone on with in the next; it keeps to the surface it began with. */
   *_run(e, h, line, u, region, grip, warm, steps = warm ? 2 : 5, final = false) {
-    const H = this.h, G = this.now.surface, P = H.J[0], q = e ? -1 : 1, o = [0, 0, 0, 0]; G.build(q, ...region); const P0 = G.P = Float32Array.from(P), sways = Float32Array.from(H.sway), B = Float32Array.from(H.legs.base); const far = warm ? .045 : FAR; let R, F, t, c0, N, reached = 0; const S = final ? h.S.slice() : h.S, rest = S.map(s => add(s.p, scale(s.c, grip))), mid = [0, 0, 0]; for (let i = 0; i < 42; i++) for (let k = 0; k < 3; k++) mid[k] += rest[i][k] / 42;
+    const H = this.h, G = this.now.surface, P = G.own ? HERE : H.J[0], q = e ? -1 : 1, o = [0, 0, 0, 0]; G.build(q, ...region); const P0 = G.P = Float32Array.from(P), sways = Float32Array.from(H.sway), B = Float32Array.from(H.legs.base); const far = warm ? .045 : FAR; let R, F, t, c0, N, reached = 0; const S = final ? h.S.slice() : h.S, rest = S.map(s => add(s.p, scale(s.c, grip))), mid = [0, 0, 0]; for (let i = 0; i < 42; i++) for (let k = 0; k < 3; k++) mid[k] += rest[i][k] / 42;
     for (let n = 0, more = warm && line.keep ? warm.more : 0; n < 5; n++) { reached = more; // along the line onto the surface, and once more from another height if the arm asks for it
       const [from, way] = line(more), hit = G.first(from, way, .5); if (!(hit > 0)) return null; const p = add(from, scale(way, hit));
       N = [0, 0, 0]; const a = norm(cross(way, [0, 1, .01])), b = cross(way, a); for (const [x, y] of [[0, 0], [.03, 0], [-.03, 0], [0, .035], [0, -.035]]) if (G.near(add(p, add(scale(a, x), scale(b, y))), o)) N = add(N, [o[1], o[2], o[3]]); N = norm(N); R = F = onto(h.along, h.palm, u(p), scale(N, -1)); c0 = add(p, scale(N, REST)); t = sub(c0, dir(R, sub(mid, h.W))); const d = line.reach?.(t) || 0; if (Math.abs(d) < .004) break; more += d;
