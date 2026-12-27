@@ -7,7 +7,7 @@ export const WAIT = 60000; // ms the last picture stays while somebody's hair gr
 const KEY = 'visage.v1', plain = x => x && typeof x === 'object' && !Array.isArray(x), same = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
 export const flat = (o, pre = '', out = {}) => { for (const k in o) { if (!pre && SCENE_SKIP.has(k)) continue; const v = o[k]; if (plain(v)) flat(v, pre + k + '.', out); else if (v === null || /^(number|string|boolean)$/.test(typeof v) || Array.isArray(v)) out[pre + k] = Array.isArray(v) ? v.slice() : v; } return out; };
 export const at = (o, path) => path.split('.').reduce((x, k) => x?.[k], o);
-export const put = (o, path, v) => { const p = path.split('.'), l = p.pop(); for (const k of p) o = o[k] ??= {}; o[l] = v; };
+export const put = (o, path, v) => { const p = path.split('.'); if (p.some(k => k === '__proto__' || k === 'constructor' || k === 'prototype')) return; /* a path from a file must never reach what all objects share */ const l = p.pop(); for (const k of p) o = o[k] ??= {}; o[l] = v; };
 export const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const store = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode: settings last for this visit */ } };
 

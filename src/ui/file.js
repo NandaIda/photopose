@@ -10,7 +10,7 @@ export function createFile({ engine: E, store: S, app }) {
   /** Settings of a person from a file: only what this version knows, of the right kind. Numbers may lie outside the sliders a little, as those read from a photo do. */
   function clean(o) {
     const D = S.moduleDefaults || {}, out = {}, H = E.human.sliders, f = flat(o && typeof o === 'object' ? o : {}); for (const [k, x] of Object.entries(f)) {
-      const [g, n] = k.split('.'); if (g === 'face' || g === 'body') { if (Object.hasOwn(H[g], n) && Number.isFinite(x)) put(out, k, clamp(x, -3, 3)); continue; } if (!Object.hasOwn(D, k)) continue; const d = D[k], v = S.renamed?.[k]?.[x] ?? x, r = S.ranges?.[k];
+      const [g, n, more] = k.split('.'); if (g === 'face' || g === 'body') { if (more === undefined && Object.hasOwn(H[g], n) && Number.isFinite(x)) (out[g] ??= {})[n] = clamp(x, -3, 3); continue; } if (!Object.hasOwn(D, k)) continue; const d = D[k], v = S.renamed?.[k]?.[x] ?? x, r = S.ranges?.[k];
       if (v !== null && d !== null && (typeof v !== typeof d || Array.isArray(v) !== Array.isArray(d))) continue; if (typeof v === 'number' && !Number.isFinite(v)) continue; if (Array.isArray(v) && (!d || v.length !== d.length || !v.every((y, i) => typeof y === typeof d[i]))) continue; if (typeof v === 'string' && S.options?.[k] && !S.options[k].has(v)) continue;
       const w = r?.min != null ? r.max - r.min : 0; put(out, k, typeof v === 'number' && w ? clamp(v, r.min - w, r.max + w) : v);
     } return out;
