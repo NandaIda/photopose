@@ -33,7 +33,7 @@ export class Human {
   constructor(gl, base) { this.gl = gl; this.url = base; }
   async load(onProgress) {
     const gl = this.gl, m = this.meta = await download(this.url + 'human.json', r => r.json()); m.joints = [...m.joints, ...LEGS]; m.parents = [...m.parents, ...PARENTS];
-    const buf = await fetchBytes(this.url + 'human.bin', onProgress); const a = this.a = unpack(m, buf);
+    const small = Promise.all([download(this.url + 'hands.json', r => r.json()), fetchBytes(this.url + 'hands.bin')]); small.catch(() => { }); const buf = await fetchBytes(this.url + 'human.bin', onProgress); const a = this.a = unpack(m, buf); this.hands = unpack(...await small); // finger bones, see acting/contact.js
     this.nBody = this.nGeo = m.nGeo; this.nMove = m.nMove; this.nHead = m.nHead;
     this.template = a.base; this.templateJoints = a.joints;
     this.personBase = a.base.slice(); this.personJoints = a.joints.slice(); this.personEyes = m.eyes.map(e => e.slice());
@@ -132,7 +132,7 @@ export class Human {
     add(true);                               // the hollow between the breasts and the cleft of the seat: cloth spans them, so the clothes were fitted without them
     for (let i = 0; i < this.nGeo; i++) { this.cur[i * 4] = rest[i * 3]; this.cur[i * 4 + 1] = rest[i * 3 + 1]; this.cur[i * 4 + 2] = rest[i * 3 + 2]; }
     const gl = this.gl; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); const h = Math.ceil(this.nGeo / W); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, h, gl.RGBA, gl.FLOAT, this.cur.subarray(0, h * W * 4));
-    this.legs.measure(); this.dirtyShape = false; this.shapeVersion = (this.shapeVersion | 0) + 1; this._lids();
+    this.legs.measure(); this.dirtyShape = false; this.shapeVersion = (this.shapeVersion | 0) + 1; this._lids(); this.reshaped?.();
   }
   _eyeVerts(e) { const k = '_ev' + e; if (this[k]) return this[k]; const m = e ? 'eyeInR' : 'eyeInL', s = new Set(); for (const r of this.a['idx_' + m]) s.add(this.a.rGeo[r]); return this[k] = [...s]; }
   _lids() {                                  // eyelid vertices that must never pass through the eyeball

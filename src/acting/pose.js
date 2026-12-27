@@ -3,7 +3,7 @@
 import { DEG, ident, mul, rotAbout, xform, sub, add, scale, dot, cross, norm, len, clamp } from '../core/math.js';
 import { spring } from './idle.js';
 import { both } from './body.js';
-import { Touch } from './touch.js';
+import { Contact, ALONG } from './contact.js';
 const SIDES = [['L', 'Left'], ['R', 'Right']], F = 'pose.';
 /** Settings: name -> [label, least, most, unit, hint]. Those of arms and legs come twice, with L and R at the end. */
 const TRUNK = { aside: ['Hips aside', -14, 14, 'cm', 'Right or left, as they see it'], ahead: ['Hips forward', -20, 20, 'cm'], down: ['Lower the hips', 0, 60, 'cm', 'Bends both knees; the feet stay where they are'], tilt: ['Hip tilt', -16, 16, '°', 'Which hip is higher'], turn: ['Turn the hips', -60, 60, '°'], tip: ['Tip the hips', -20, 40, '°'], bend: ['Bend forward', -25, 60, '°'], lean: ['Lean sideways', -30, 30, '°'], twist: ['Twist the trunk', -45, 45, '°'] };
@@ -21,6 +21,7 @@ export const POSES = {
   'Relaxed hip': { aside: 5, tilt: 5, turn: -8, lean: 7, twist: 6, cock: 3, outL: -5, outR: -2, stepR: 11, toeR: 18, toeL: 5, heelR: 14, kneeR: -6, thighL: 1, thighR: 1, gripR: -0.2 },
   'Slim line': { aside: 2.5, tilt: 3, turn: 4, lean: 4, twist: -3, cock: 2, outL: -7, outR: -8, stepR: 10, toeR: 12, toeL: 6, heelR: 10, thighL: 1, thighR: 1, gripL: -.25, gripR: -.15, kneeR: -8 },
   Catalogue: { aside: 4, tilt: 4, turn: 6, lean: 6, twist: -5, cock: -5, nod: -2, outL: -3, outR: -4, stepR: 12, toeR: 14, toeL: 6, heelR: 16, kneeR: -8, thighL: 1, thighR: 1, gripL: -.1, gripR: -.2 },
+  'Hands on thighs': { aside: 3, tilt: 3, turn: 5, lean: 3, twist: -3, cock: -3, outL: -4, outR: -5, stepR: 12, toeR: 14, toeL: 6, heelR: 12, kneeR: -7, thighL: 1, thighR: 1, gripL: -.15, gripR: -.15 },
   'Hand on hip': { aside: 4, tilt: 4, turn: -14, lean: 4, twist: 8, cock: -3, outL: -6, outR: -3, stepR: 15, toeR: 20, toeL: 4, heelR: 12, hipL: 1, kneeR: -6, thighR: 1, gripR: -0.2 },
   'Both hands on hips': { outL: 7, outR: 7, toeL: 8, toeR: 8, hipL: 1, hipR: 1, nod: -3 },
   Walking: { tilt: 5, turn: -10, twist: 14, lean: 5, outL: -8, outR: -7, stepL: 24, stepR: -26, heelR: 38, heelL: 0, foreR: 20, foreL: -22, elbowR: 22, elbowL: 10, armL: 4, armR: 4 },
@@ -30,7 +31,7 @@ export const POSES = {
   'Three-quarter': { turn: -38, twist: -4, look: 34, aside: 3, tilt: 5, lean: 7, outL: -4, stepL: -4, toeL: -24, outR: -2, stepR: 13, toeR: 48, heelR: 8, thighL: 1, thighR: 1 },
   'Hand in hair': { aside: 5, tilt: 5, turn: -10, lean: 7, twist: 4, cock: 6, nod: -4, outL: -5, stepR: 12, outR: -2, toeR: 18, heelR: 12, kneeR: -6, hairR: 1, gripR: .2, hipL: 1 },
   'Heel kicked up': { aside: 5, tilt: -3, turn: -12, lean: 3, twist: 10, bend: 3, outL: -8, stepR: -36, liftR: 34, heelR: 75, outR: -8, armL: 10, armR: 14, elbowL: 24, elbowR: 24, foreL: 12, wristL: -20, wristR: -20, kneeR: -20 },
-  Crouch: { down: 38, ahead: -10, bend: 16, tip: 14, turn: -8, outL: 0, outR: 0, stepL: 12, stepR: -16, heelR: 34, toeL: 4, toeR: 4, kneeL: -9, kneeR: -9, nod: -12, lapL: 1, lapR: 1 },
+  Crouch: { down: 38, ahead: -10, bend: 28, tip: 14, turn: -8, outL: 0, outR: 0, stepL: 12, stepR: -16, heelR: 34, toeL: 4, toeR: 4, kneeL: -9, kneeR: -9, nod: -20, lapL: 1, lapR: 1 },
 };
 export const full = p => Object.fromEntries(KEYS.map(k => [k, p[k] || 0]));
 
@@ -42,7 +43,7 @@ const frame = (u, n) => { u = norm(u); n = norm(sub(n, scale(u, dot(u, n)))); co
 const between = (a, b, k) => k <= 0 ? a : k >= 1 ? b : both(axisOf(rot(scale(axisOf(mul(rot(b), flip(rot(a)))), k))), a);
 
 export class Pose {
-  constructor(H) { this.h = H; this.touch = new Touch(H); this.s = Object.fromEntries(KEYS.map(k => [k, { x: 0, v: 0 }])); }
+  constructor(H) { this.h = H; this.contact = new Contact(H); this.bends = [new Float32Array(15), new Float32Array(15)]; this.held = [0, 0]; this.s = Object.fromEntries(KEYS.map(k => [k, { x: 0, v: 0 }])); }
   /** Glides towards the settings. Gives the values now, in radians and metres. */
   update(dt, P) {
     const o = this.v ||= {}; for (const k of KEYS) { const u = (PAIRS[/[LR]$/.test(k) ? k.slice(0, -1) : ''] || TRUNK[k] || HEAD[k])[3], q = this.s[k], to = +P?.[k] || 0; let x = spring(q, to, 7, 1, dt); if (Math.abs(x - to) < (u ? .02 : .002) && Math.abs(q.v) < .5) { q.x = x = to; q.v = 0; } /* arrives, so that the shadows of the soles can be worked out */ const t = Math.abs(x) < 1e-5 ? 0 : x; o[k] = t * (u === 'cm' ? .01 : u === '°' ? DEG : 1); }
@@ -57,18 +58,26 @@ export class Pose {
   hand(e) { const [s] = SIDES[e], q = e ? -1 : 1, o = this.v, p = o['palm' + s] * q / 2; return { fore: p, hand: both([0, 0, -q * o['wrist' + s]], [0, p, 0]) }; }
   /** A place on the skin of this body that a hand can rest on: beside the waist, where the thigh begins, or on the thigh above the knee. */
   _spot(e, place) { const H = this.h, q = e ? -1 : 1, [y, z, x0, x1] = { hip: [1, .012, .08, 9], thigh: [.875, .04, .08, 9], lap: [.60, .2, .07, .12] }[place]; return (this.w ||= {})[place + e] ??= (() => { let best = 9, b = 0; for (let i = H.nHead; i < H.nBody; i++) { const o = i * 3, x = H.template[o] * q; if (x < x0 || x > x1 || H.a.skinIdx[i * 4] > 3) continue; const d = Math.hypot((H.template[o + 1] - y) * 1.5, H.template[o + 2] - z); if (d < best) { best = d; b = i; } } return b; })(); }
-  /** Puts a hand on the knee, the thigh or the hip, or in the hair: turns for upper arm, forearm and hand, each against the bone before. J: matrix of the collarbone; now: what they would do otherwise. */
+  /** Where a hand is to lie, for contact.js: a line from outside onto the hip or the thigh, moved along the thigh until the arm can reach it, the way the fingers point there, and which heights matter. */
+  _aim(e, place, from, reach, give) {
+    const H = this.h, q = e ? -1 : 1, P = H.J[0], T = H.J[16 + e * 4], j = 16 + e * 4, hip = xform(T, Array.from(H.joints.subarray(j * 3, j * 3 + 3))), knee = Array.from(H.joints.subarray(j * 3 + 3, j * 3 + 6)), long = len(sub(knee, Array.from(H.joints.subarray(j * 3, j * 3 + 3)))), down = norm(sub(xform(T, knee), hip));
+    if (place === 'hip') { const c = this._spot(e, 'hip'), p = add(H.posed(c), dir(P, [0, -.04, -.012])), way = norm(dir(P, [-q, -.05, -.12])); /* on the bone and not in the waist, where the palm would bridge the hollow */ const line = (more, lift = 0) => [add(sub(p, scale(way, .16)), dir(P, [0, 0, lift * -1.7])), way]; /* further back is where a round belly ends */ line.arm = [from, reach * .985]; return { line, u: () => dir(P, [-q * .3, -.6, .7]), region: [.72, 1.3] }; }
+    if (place === 'lap') { const top = norm(dir(T, [0, 0, 1])), p = add(hip, scale(down, long * .80 + give * .012)), way = scale(top, -1), line = (more, lift = 0) => [add(p, add(scale(top, .14), scale(down, more - lift))), way]; line.reach = w => { const d = len(sub(w, from)); return d > reach * .985 ? reach * .98 - d : 0; }; line.arm = [from, reach * .985]; return { line, u: () => add(down, dir(T, [-q * .12, 0, 0])), region: [.40, .95] }; }
+    /* on the outside of the thigh and a little before it, as far down as the arm reaches when it is nearly straight */ const line = (more = 0, lift = 0) => { const way = norm(dir(T, [-q, 0, -.55 - .05 * give - lift * 8])); return [add(add(hip, scale(down, .12 + more)), scale(way, -.28)), way]; }; line.reach = w => { const d = reach * (.972 - .02 * give) - len(sub(w, from)); return Math.abs(d) < .006 ? 0 : clamp(d, -.12, .12); }; line.keep = true; line.arm = [from, reach * .985]; return { line, u: () => add(down, dir(T, [-q * .10, 0, .06])), region: [.42, 1.12] };
+  }
+  /** Puts a hand on the knee, the thigh or the hip, or in the hair: turns for upper arm, forearm and hand, each against the bone before. J: matrix of the collarbone; now: what they would do otherwise. The bends of the fingers are left in this.bends[e], and in this.held[e] how much of them counts. */
   rest(e, J, now) {
-    const [s] = SIDES[e], H = this.h, q = e ? -1 : 1, I = H.jointIndex, at = n => Array.from(H.joints.subarray(I[n] * 3, I[n] * 3 + 3)), side = e ? 'right_' : 'left_', A = at(side + 'arm'), E = at(side + 'elbow'), W = at(side + 'hand'), P = H.J[0]; this.touch.update(['bend', 'twist', 'lean'].map(n => this.v[n].toFixed(3)).join());
+    const [s] = SIDES[e], H = this.h, q = e ? -1 : 1, I = H.jointIndex, at = n => Array.from(H.joints.subarray(I[n] * 3, I[n] * 3 + 3)), side = e ? 'right_' : 'left_', A = at(side + 'arm'), E = at(side + 'elbow'), W = at(side + 'hand'), P = H.J[0], from = xform(J, A), l1 = len(sub(E, A)), l2 = len(sub(W, E)); this.held[e] = 0; this.contact.going[e] = false;
     for (const place of ['lap', 'thigh', 'hip', 'hair']) {
-      const k = clamp(this.v[place + s]), low = place === 'lap' || place === 'thigh', lap = place === 'lap', hair = place === 'hair'; if (k < 1e-3) continue; const M = H.J[5], eye = H.eyes[e], on = hair ? xform(M, [q * .125, eye[1] + .035, eye[2] - .075]) : H.posed(this._spot(e, place)), from = xform(J, A), l1 = len(sub(E, A)), l2 = len(sub(W, E)); const T = H.J[16 + e * 4], along = dir(T, [0, -1, 0]), top = dir(T, [0, 0, 1]), palm = low ? onto([0, -1, .15], [-q, 0, 0], [-q * .10, -1, .16], [-q, 0, -.40]) : onto([0, -1, .22], [-q, 0, 0], [-q * .42, -.42, .82], [-q, -.1, -.35]), hand = hair ? mul(rotOf(M), onto([0, -1, 0], [-q, 0, 0], [-q * .45, .62, -.62], [-q, -.35, .25])) : lap ? onto([0, -1, 0], [-q, 0, 0], add(along, scale(top, -.25)), scale(top, -1)) : mul(rotOf(P), palm); let far = low ? .02 : .03, v, d, a;
-      for (let n = 0; n < 8; n++) { // out or in until the hand lies on skin or cloth; again, because the arm then reaches less far down
-        let to = add(on, dir(P, low ? [q * far, 0, .02] : [q * far, .022, -.062])); if (hair) to = on; else if (lap) to = add(on, add(scale(top, .036), scale(along, -.085))); else if (low) { const w = dir(P, [0, -1, 0]), u = sub(to, from), b = dot(u, w), r = ((l1 + l2) * .982) ** 2 - dot(u, u) + b * b; if (r > 0) to = add(to, scale(w, clamp(Math.sqrt(r) - b, 0, .14))); } /* as far down the thigh as the arm reaches, nearly straight */
-        v = sub(to, from); d = clamp(len(v), Math.abs(l1 - l2) + .02, (l1 + l2) * .995); a = norm(v); if (lap || hair) break; const in_ = this.touch.depth(e, hand, add(from, scale(a, d))) + .003; if (Math.abs(in_) < .001 || in_ < 0 && (!low || n > 3)) break; /* the last tries only go outwards */ if (n < 7) far = clamp(far + in_, -.03, low ? .14 : .07);
+      const k = clamp(this.v[place + s]), low = place === 'thigh', lap = place === 'lap', hair = place === 'hair'; if (k < 1e-3) continue; let hand, to, swivel = [0];
+      if (hair) { this.held[e] *= 1 - k; const M = H.J[5], eye = H.eyes[e]; to = xform(M, [q * .125, eye[1] + .035, eye[2] - .075]); hand = mul(rotOf(M), onto([0, -1, 0], [-q, 0, 0], [-q * .45, .62, -.62], [-q, -.35, .25])); }
+      else {
+        const key = place + '/' + ['bend', 'twist', 'lean', 'tilt', 'turn', 'shrug' + s].map(n => this.v[n].toFixed(3)).join(), give = this.contact.slot(e, place).give | 0, c = this.contact.lay(e, key + '/' + give, { ...this._aim(e, place, from, l1 + l2, give), grip: this.v['grip' + s] }); if (!c) continue; // nothing there to lie on
+        hand = c.hand; to = c.at; const b = this.bends[e], h = this.held[e]; for (let i = 0; i < 15; i++) b[i] = h ? b[i] + (c.bend[i] - b[i]) * k : c.bend[i]; this.held[e] = 1 - (1 - h) * (1 - k); swivel = [0, .2, -.2, .4, -.4, .65, -.65, .95, -.95];
       }
-      const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)); let p = dir(P, hair ? [q, .1, .35] : lap ? [q, -.35, -.2] : low ? [q * .6, 0, -.8] : [q, .1, -.55]); p = norm(sub(p, scale(a, dot(a, p)))); // the way the elbow points
-      const el = add(from, add(scale(a, x), scale(p, y))), end = add(from, scale(a, d)), u = sub(el, from), f = sub(end, el);
-      const up = low ? swing(sub(E, A), u) : swing(sub(E, A), u); /* without a turn about itself, which would wring the shoulder; the forearm takes that */ let fore = mul(swing(dir(up, sub(W, E)), f), up);
+      const v = sub(to, from), d = clamp(len(v), Math.abs(l1 - l2) + .02, (l1 + l2) * .995), a = norm(v), x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)); let p = dir(P, hair ? [q, .1, .35] : lap ? [q, -.35, -.2] : low ? [q * .6, 0, -.8] : [q, .1, -.55]); p = norm(sub(p, scale(a, dot(a, p)))); // the way the elbow points
+      const end = add(from, scale(a, d)), elbow = w => add(from, add(scale(a, x), scale(dir(rot(scale(a, w * q)), p), y))); let el = elbow(0); if (swivel.length > 1) { let best = 1e9, over = 0; const thick = this.contact.thick(e); const o = [0, 0, 0, 0]; for (const w of swivel) { const m = elbow(w); let in_ = 0; for (const [i, t] of ALONG.entries()) if (in_ + Math.abs(w) * .004 < best - 1e-5 && /* already worse: no need to go on */ this.contact.now.surface.room(add(m, scale(sub(end, m), t)), P, o)) in_ = Math.max(in_, thick[i] - o[0]); const bad = in_ + Math.abs(w) * .004; if (bad < best - 1e-5) { best = bad; el = m; over = in_; } } const C = this.contact, K = C.now; if ((low || lap) && over > .001 && !K.going && (K.give | 0) < (lap ? 4 : 9)) { K.give = (K.give | 0) + 1; C.going[e] = true; } /* wide hips: the hand goes further forward and the elbow bends */ } /* turned about the line from shoulder to wrist until the forearm is out of the clothes */
+      const u = sub(el, from), f = sub(end, el), up = swing(sub(E, A), u); /* without a turn about itself, which would wring the shoulder; the forearm takes that */ let fore = mul(swing(dir(up, sub(W, E)), f), up);
       const ax = norm(f), t = axisOf(mul(hand, flip(fore))), w = 2 * Math.atan(Math.tan(clamp(len(t), 0, 3.1) / 2) * dot(norm(t), ax)); fore = mul(rot(scale(ax, w * .75)), fore); /* most of the turn of the hand happens in the forearm */ const R = [rotOf(J), up, fore, hand]; now = now.map((b, i) => between(b, axisOf(mul(flip(R[i]), R[i + 1])), k));
     } return now;
   }

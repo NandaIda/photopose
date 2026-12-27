@@ -11,3 +11,5 @@ __pycache__/
 /.rcode/
 # people with their faces
 *.photohuman
+# measures poses on the graphics card, needs ../wgpu; only on this computer
+/tools/check-rs/
