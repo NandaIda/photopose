@@ -37,4 +37,11 @@ export const SEATS = {
   Square: { seat: .35, seatHeight: -.4, hipLine: -.9 }, Inverted: { seat: 0, seatHeight: .8, hipLine: 1 }, Pancake: { seat: -1, seatHeight: 0, hipLine: 0 },
 };
 export const SEAT_WORDS = { seat: ['Seat', 'How far it stands out at the back'], seatHeight: ['Seat height', 'Where it is fullest: lower or higher'], hipLine: ['Hip line', 'Left: wider at the thighs. Right: wider at the upper hips'] };
+/** Shapes of the bust (tools/bust.py; Size is the `bust` slider of bodyshape.py). They leave every other slider alone. */
+export const BUSTS = {
+  Natural: { bust: 0, bustHeight: 0, bustWidth: 0, bustFirm: 0 }, Round: { bust: .45, bustHeight: .15, bustWidth: .35, bustFirm: .35 }, Full: { bust: .8, bustHeight: 0, bustWidth: .5, bustFirm: 0 },
+  Teardrop: { bust: .5, bustHeight: -.3, bustWidth: 0, bustFirm: -.4 }, Soft: { bust: .35, bustHeight: -.4, bustWidth: .15, bustFirm: -.5 }, Small: { bust: -.6, bustHeight: 0, bustWidth: -.2, bustFirm: 0 },
+  Athletic: { bust: -.45, bustHeight: .36, bustWidth: -.35, bustFirm: .9 }, 'Narrow base': { bust: .3, bustHeight: -.1, bustWidth: -.6, bustFirm: -.2 },
+};
+export const BUST_WORDS = { bust: ['Size', 'Filling and projection'], bustHeight: ['Height', 'Left: lower on the chest. Right: higher. Fades out as Size goes to its minimum'], bustWidth: ['Width', 'Left: closer to the breastbone. Right: further towards the arms'], bustFirm: ['Firmness', 'Left: fuller below. Right: full above and lifted. Fades out as Size goes to its minimum'] };
 export const WORDS = { Build: { height: 'Height', figure: 'Figure', weight: 'Weight', muscle: 'Muscle' }, Torso: { shoulders: 'Shoulders', chest: 'Chest', bust: 'Bust', waist: 'Waist', hips: 'Hips' }, 'Neck, arms and legs': { neckSize: 'Neck', arms: 'Arms', legs: 'Legs' } };

@@ -4,7 +4,7 @@ import { group, range, choice, toggle, color, action, fromControl, lampPad } fro
 import { actingTab } from './talk.js';
 import { createTattoo } from './tattoo.js';
 import { POSES, KEYS as POSE, full, mirror } from '../acting/pose.js';
-import { feet, spoken, parseHeight, heights, BUILDS, SEATS, SEAT_WORDS, WORDS as BODY } from './body.js';
+import { feet, spoken, parseHeight, heights, BUILDS, SEATS, SEAT_WORDS, BUSTS, BUST_WORDS, WORDS as BODY } from './body.js';
 const LOOK = ['Face', 'Body', 'Skin', 'Eyes', 'Hair', 'Clothes'], TOP = ['People', 'Look', 'Pose', 'Acting', 'Light']; // what somebody looks like has a row of its own, shown under Look
 export const TABS = TOP.flatMap(t => t === 'Look' ? LOOK : t);
 const FACE = { Head: { masculine: 'Masculine', faceWidth: 'Width', faceLength: 'Length', foreheadHeight: 'Forehead height', foreheadSlope: 'Forehead slope', cheekbones: 'Cheekbones', cheeks: 'Cheeks' }, Brow: { browHeight: 'Height', browRidge: 'Ridge' }, Eyes: { eyeSize: 'Size', eyeSpacing: 'Spacing', eyeTilt: 'Tilt' }, Nose: { noseLength: 'Length', noseWidth: 'Width', noseBridge: 'Bridge', noseTip: 'Tip', noseTurn: 'Turned up' }, Mouth: { mouthWidth: 'Width', upperLip: 'Upper lip', lowerLip: 'Lower lip', lipForward: 'Lips forward' }, 'Jaw and chin': { jawWidth: 'Jaw width', chinHeight: 'Chin height', chinWidth: 'Chin width', chinForward: 'Chin forward' }, Ears: { earSize: 'Size', earAngle: 'Stick out' } };
@@ -22,7 +22,7 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
   const BUILD = {
     Skin: () => { const L = auto('Skin'); if (tattoo) L.splice(1, 0, tattoo.build()); return L; },
     People: () => [app.people.build(), ...auto('People'), group('Behind the picture', [h('p.note', null, 'Watch the bare mesh turn into this person, layer by layer.'), action('How a person comes together', () => app.buildup(), { icon: 'play', className: 'wide' })])],
-    Face: () => [...sliders(E.human.meta.faceSliders, 'face', FACE), ...auto('Face')], Body: () => [builds(), ...sliders(E.human.meta.bodySliders.filter(n => !SEAT_WORDS[n]), 'body', BODY), seats(), ...auto('Body')],
+    Face: () => [...sliders(E.human.meta.faceSliders, 'face', FACE), ...auto('Face')], Body: () => { const has = Object.keys(BUST_WORDS).every(n => E.human.meta.bodySliders.includes(n)); return [builds(), ...sliders(E.human.meta.bodySliders.filter(n => !SEAT_WORDS[n] && !(has && BUST_WORDS[n])), 'body', BODY), seats(), has && busts(), ...auto('Body')]; },
     Pose: () => ctl('Pose').length ? [poses(), ...auto('Pose')] : [],
     Acting: () => actingTab({ engine: E, store: S, app, auto: () => auto('Acting'), used, controls: ctl('Acting') }), Light: light, Clothes: () => { const g = [glasses(), earrings()], L = auto('Clothes'); L.splice(1, 0, ...g); return L.filter(Boolean); /* right after the top: these show in a portrait */ },
   };
@@ -45,6 +45,12 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
   function seats() {
     const names = Object.keys(SEAT_WORDS).filter(n => E.human.meta.bodySliders.includes(n)); if (!names.length) return null; const is = n => names.every(k => Math.abs(S.get('body:' + k) - SEATS[n][k]) < .006);
     const g = group('Seat and hip shape', [choice(S, { name: 'Seat and hip shape', options: Object.keys(SEATS).map(n => ({ value: n, label: n })), get: () => Object.keys(SEATS).find(is) ?? null, set: n => S.batch(Object.fromEntries(names.map(k => ['body:' + k, SEATS[n][k]]))), cols: 3 }), ...names.map(n => range(S, { key: 'body:' + n, label: SEAT_WORDS[n][0], hint: SEAT_WORDS[n][1], min: -1, max: 1, step: .01 }))]);
+    const sync = () => { for (const w of g.items) w.sync(); }; sync(); return { el: g.el, sync };
+  }
+  /** The shape of the bust: named shapes, then size, height, width and firmness. */
+  function busts() {
+    const names = Object.keys(BUST_WORDS).filter(n => E.human.meta.bodySliders.includes(n)); if (names.length < 4) return null; const is = n => names.every(k => Math.abs(S.get('body:' + k) - BUSTS[n][k]) < .006);
+    const g = group('Bust shape', [choice(S, { name: 'Bust shape', options: Object.keys(BUSTS).map(n => ({ value: n, label: n })), get: () => Object.keys(BUSTS).find(is) ?? null, set: n => S.batch(Object.fromEntries(names.map(k => ['body:' + k, BUSTS[n][k]]))), cols: 3 }), ...names.map(n => range(S, { key: 'body:' + n, label: BUST_WORDS[n][0], hint: BUST_WORDS[n][1], min: n === 'bustHeight' || n === 'bustFirm' ? -.5 : -1, max: 1, step: .01 }))]);
     const sync = () => { for (const w of g.items) w.sync(); }; sync(); return { el: g.el, sync };
   }
   /** Drawn outlines to pick from; colour, size and tint show up once somebody wears a pair. */

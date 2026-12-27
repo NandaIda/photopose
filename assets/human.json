@@ -159,7 +159,10 @@
 "legs",
 "seat",
 "seatHeight",
-"hipLine"
+"hipLine",
+"bustHeight",
+"bustWidth",
+"bustFirm"
 ],
 "materials": [
 "skinHead",
@@ -286,7 +289,7 @@
 },
 "bodyDelta": {
 "shape": [
-15,
+18,
 37105,
 3
 ],
@@ -296,19 +299,19 @@
 },
 "bodyJoint": {
 "shape": [
-15,
+18,
 16,
 3
 ],
 "dtype": "float32",
-"off": 8848440
+"off": 9516328
 },
 "rGeo": {
 "shape": [
 38978
 ],
 "dtype": "uint16",
-"off": 8851320
+"off": 9519784
 },
 "rUV": {
 "shape": [
@@ -316,70 +319,70 @@
 2
 ],
 "dtype": "float32",
-"off": 8929276
+"off": 9597740
 },
 "idx_skinHead": {
 "shape": [
 74460
 ],
 "dtype": "uint32",
-"off": 9241100
+"off": 9909564
 },
 "idx_skinBody": {
 "shape": [
 116028
 ],
 "dtype": "uint32",
-"off": 9538940
+"off": 10207404
 },
 "idx_eyeInL": {
 "shape": [
 2232
 ],
 "dtype": "uint32",
-"off": 10003052
+"off": 10671516
 },
 "idx_eyeInR": {
 "shape": [
 2232
 ],
 "dtype": "uint32",
-"off": 10011980
+"off": 10680444
 },
 "idx_corneaL": {
 "shape": [
 2304
 ],
 "dtype": "uint32",
-"off": 10020908
+"off": 10689372
 },
 "idx_corneaR": {
 "shape": [
 2304
 ],
 "dtype": "uint32",
-"off": 10030124
+"off": 10698588
 },
 "idx_teeth": {
 "shape": [
 16968
 ],
 "dtype": "uint32",
-"off": 10039340
+"off": 10707804
 },
 "idx_tongue": {
 "shape": [
 5472
 ],
 "dtype": "uint32",
-"off": 10107212
+"off": 10775676
 },
 "lines": {
 "shape": [
 49644
 ],
 "dtype": "uint16",
-"off": 10129100
+"off": 10797564
 },
 "lmIdx": {
 "shape": [
@@ -387,7 +390,7 @@
 3
 ],
 "dtype": "uint16",
-"off": 10228388
+"off": 10896852
 },
 "lmWgt": {
 "shape": [
@@ -395,14 +398,14 @@
 3
 ],
 "dtype": "float32",
-"off": 10228796
+"off": 10897260
 },
 "headToGeo": {
 "shape": [
 17821
 ],
 "dtype": "uint16",
-"off": 10229612
+"off": 10898076
 },
 "headFade": {
 "shape": [
@@ -410,14 +413,14 @@
 ],
 "scale": 1.5259021896696422e-05,
 "dtype": "uint16",
-"off": 10265256
+"off": 10933720
 },
 "curlIdx": {
 "shape": [
 4544
 ],
 "dtype": "uint16",
-"off": 10300900
+"off": 10969364
 },
 "curlDelta": {
 "shape": [
@@ -426,14 +429,14 @@
 ],
 "scale": 0.00015409151633834675,
 "dtype": "int8",
-"off": 10309988
+"off": 10978452
 },
 "mixIdx": {
 "shape": [
 1679
 ],
 "dtype": "uint16",
-"off": 10323620
+"off": 10992084
 },
 "mixDelta": {
 "shape": [
@@ -442,7 +445,7 @@
 ],
 "scale": 1.0996454478243846e-06,
 "dtype": "int16",
-"off": 10326980
+"off": 10995444
 }
 },
 "bodyMix": [
