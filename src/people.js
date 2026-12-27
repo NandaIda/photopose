@@ -1,6 +1,6 @@
 // People: the built-in cast (assets/people) and, beside it, the people made from photos on this device (src/photo/person.js, kept in IndexedDB).
 // The people behind the Random button are in the same file, marked `more`; they are not on the list that is shown, but find(id) knows them.
-// Loads a person's shape, skin textures and settings and hands them to every module.
+// Loads a person's shape, skin textures and settings and hands them to every module. Local people always wear a top and trousers.
 import { fetchBytes } from './core/human.js';
 import { F, download, imageTexture, picture, plainPixels, freeTex, sampling } from './core/gl.js';
 import { Shelf } from './photo/shelf.js';
@@ -32,6 +32,16 @@ export async function create(engine) {
   /** Hands a person to every module in turn; stops as soon as somebody else is wanted. */
   const tell = async (p, wanted) => { for (const k of others()) { if (!wanted()) return false; try { await engine[k].setPerson(p); } catch (e) { console.warn(`${k}: ${e.stack || e}`); } } return wanted(); };
   const looks = () => Object.keys(engine.defaults || {}).filter(k => k !== 'acting'), say = () => { self.version++; for (const f of ears) try { f(self); } catch (e) { console.warn(e); } };
+  // ---- people from photos wear clothes, whatever the settings say ----
+  const wore = {}; let bare = false, mask = null;
+  const clothed = () => !!self.current?.local, kindOf = id => engine.clothes?.garments?.[id]?.kind;
+  function dress() {
+    if (!clothed()) { if (bare) { bare = false; const w = engine.clothes?.worn || []; H.setHidden(w.length ? engine.clothes.mask : null); } return; }
+    const c = engine.params.clothes, d = engine.defaults?.clothes || {}; if (c) for (const k of ['top', 'bottom']) { if (kindOf(c[k]) === k) wore[k] = c[k]; else if (engine.clothes || c[k] === 'none') c[k] = wore[k] || d[k]; }
+    // cloth missing (still loading, or its download failed): the body below the collar is not drawn at all
+    const w = engine.clothes?.worn || [], ok = ['top', 'bottom'].every(k => w.some(g => g.def?.kind === k || g.def?.dress)); if (ok) { bare = false; return; } if (engine.params.layers) engine.params.layers.wire = 0;
+    if (!bare || H.range.skinBody.count !== bare) { if (!mask) { mask = new Uint8Array(H.nBody); for (let i = 0; i < mask.length; i++) mask[i] = H.template[i * 3 + 1] < 1.445 ? 1 : 0; } H.setHidden(mask); bare = H.range.skinBody.count || -1; }
+  }
   /** The settings of whoever is on screen, as they are now. */
   const look = e => ({ ...e.params, ...Object.fromEntries(looks().map(k => [k, structuredClone(engine.params[k])])), face: { ...H.sliders.face }, body: { ...H.sliders.body } });
   let came = null; // the same as text, when the person came on screen or was last written down
@@ -51,7 +61,7 @@ export async function create(engine) {
     async load(id, { keep = false } = {}) {
       if (late && !list.some(x => x.id === id) && /^my-/.test(id || '')) await late; const e = find(id) || list[0], token = self.loading = Symbol(e.id), wanted = () => self.loading === token, job = get(e); self.trim(); /* now, so that quick changes do not pile up on the graphics card */ const p = await job; if (!wanted()) return self.current; // a newer choice won
       if (self.current?.id !== e.id) remember(); const S = e.params || p.params; if (!keep) { for (const k in H.sliders.face) H.setFace(k, S?.face?.[k] || 0); for (const k in H.sliders.body) H.setBody(k, S?.body?.[k] || 0); const { face, body, ...rest } = structuredClone(S || {}), { acting, ...look } = structuredClone(engine.defaults || {}); for (const p of [look, rest]) delete p.clothes?.moving; /* a matter of the machine, not of the person */ engine.set(look); engine.set(rest); }   // start from the plain defaults so nothing of the last person sticks
-      H.setPerson(p); for (const x of spent.splice(0)) let_go(x); self.current = Object.assign(p, { name: e.name, params: S, first: e.first }); if (e.more) { bag = bag.filter(id => id !== e.id); had.push(e.id); } engine.reset = true; came = e.local && !keep ? JSON.stringify(look(e)) : null; await tell(p, wanted); if (wanted()) { self.trim(); if (e.local && !e.thumb) setTimeout(face, 2500, e); } return p;
+      H.setPerson(p); for (const x of spent.splice(0)) let_go(x); self.current = Object.assign(p, { name: e.name, params: S, first: e.first }); if (e.more) { bag = bag.filter(id => id !== e.id); had.push(e.id); } engine.reset = true; dress(); came = e.local && !keep ? JSON.stringify(look(e)) : null; await tell(p, wanted); if (wanted()) { self.trim(); if (e.local && !e.thumb) setTimeout(face, 2500, e); } return p;
     },
     find,
     /** Is this somebody from behind the Random button? */
@@ -109,6 +119,7 @@ export async function create(engine) {
     /** Takes a local person off the device at once although they are still on screen; keep(id) stores them again. */
     async unkeep(id) { const e = list.find(x => x.id === id && x.local); if (e?.saved) try { e.data ||= await shelf.body(id); await shelf.drop(id); e.saved = false; } catch (x) { console.warn(x); } },
     async restore(id) { const g = gone.get(id); if (!g) return null; gone.delete(id); list.splice(Math.min(g.at, list.length), 0, g.e); say(); await self.keep(id); return g.e; },
+    update() { dress(); },
     controls: [],
   };
   const shelve = cards => { for (const c of cards || []) if (!list.some(x => x.id === c.id) && [NOW, ...MOVES].includes(c.stance ?? 0)) /* fits the body as it is now, or can be made to */ list.push({ ...c, local: true, saved: true, thumbURL: c.thumb ? URL.createObjectURL(c.thumb) : '' }); };
