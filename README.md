@@ -4,8 +4,6 @@
 
 [![Try it in your browser: a smiling woman with long dark hair, gold hoop earrings and a yellow sweater in front of a blurred office, drawn by Photohuman](docs/media/portrait.jpg)](https://super3.github.io/photohuman/)
 
-This is a separate copy of [super3/photohuman](https://github.com/super3/photohuman) with two additions: export to Blender, and saving people to a file. The online demo linked here is the original and does not have them; run this copy yourself to use them.
-
 ## What it does
 
 - **Add any photo.** Google's GNM head model fits itself to the face, and skin, hair, beard, brows, glasses and earrings are matched to the picture. It all happens on the device; the photo is never uploaded.
@@ -38,7 +36,7 @@ This is a separate copy of [super3/photohuman](https://github.com/super3/photohu
 Serve the folder with any static file server and open it in a current browser with WebGL2:
 
 ```bash
-python3 -m http.server 8080 --bind 127.0.0.1
+python3 -m http.server 8080
 ```
 
 Then open `http://localhost:8080`.
@@ -60,7 +58,7 @@ To show it inside a sandboxed frame, the page around it needs `allow-same-origin
 Browsers keep storage per address, so people made on one device, or on the online demo, do not show up anywhere else by themselves.
 
 1. **… → Save to a file** writes one `.photohuman` file, with the person on screen or with all your people. A person takes less than 1 MB.
-2. Copy the file to the other device, which needs this version of Photohuman too.
+2. Copy the file to the other device.
 3. **… → Open a file** there, or drop the file on the page. If somebody is there already in another version, the app asks whether to keep both or to use the one from the file.
 
 The file holds the face, but not the photo it came from. It is not encrypted, so give it only to somebody who may have it. Devices are not kept in step automatically.
