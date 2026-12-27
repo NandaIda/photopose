@@ -434,15 +434,29 @@
 },
 "mixDelta": {
 "shape": [
-4,
+6,
 1483
 ],
-"scale": 4.4365174840282316e-07,
+"scale": 1.0996454478243846e-06,
 "dtype": "int16",
 "off": 9658120
 }
 },
 "bodyMix": [
+{
+"name": "hollow",
+"of": {
+"bust": 1
+},
+"skin": 1
+},
+{
+"name": "hollowSlight",
+"of": {
+"figure": -1
+},
+"skin": 1
+},
 {
 "name": "chestMan",
 "of": {
