@@ -31,7 +31,7 @@ export async function create(engine) {
   const spent = [] /* textures of somebody replaced while on screen: let go once the new version is there */, free = id => { const pr = cache.get(id); cache.delete(id); let_go(pr); }, let_go = pr => { pr?.then(p => { freeTex(gl, p.tex.albedo); freeTex(gl, p.tex.relief); }, () => {}); };
   /** Hands a person to every module in turn; stops as soon as somebody else is wanted. */
   const tell = async (p, wanted) => { for (const k of others()) { if (!wanted()) return false; try { await engine[k].setPerson(p); } catch (e) { console.warn(`${k}: ${e.stack || e}`); } } return wanted(); };
-  const looks = () => Object.keys(engine.defaults || {}).filter(k => k !== 'acting'), say = () => { self.version++; for (const f of ears) try { f(self); } catch (e) { console.warn(e); } };
+  const looks = () => Object.keys(engine.defaults || {}).filter(k => k !== 'acting' && k !== 'pose'), say = () => { self.version++; for (const f of ears) try { f(self); } catch (e) { console.warn(e); } };
   // ---- people from photos wear clothes, whatever the settings say ----
   const wore = {}; let bare = false, mask = null;
   const clothed = () => !!self.current?.local, kindOf = id => engine.clothes?.garments?.[id]?.kind;
@@ -60,7 +60,7 @@ export async function create(engine) {
     /** Switches to a person. keep: true keeps the current look settings instead of the person's own. */
     async load(id, { keep = false } = {}) {
       if (late && !list.some(x => x.id === id) && /^my-/.test(id || '')) await late; const e = find(id) || list[0], token = self.loading = Symbol(e.id), wanted = () => self.loading === token, job = get(e); self.trim(); /* now, so that quick changes do not pile up on the graphics card */ const p = await job; if (!wanted()) return self.current; // a newer choice won
-      if (self.current?.id !== e.id) remember(); const S = e.params || p.params; if (!keep) { for (const k in H.sliders.face) H.setFace(k, S?.face?.[k] || 0); for (const k in H.sliders.body) H.setBody(k, S?.body?.[k] || 0); const { face, body, ...rest } = structuredClone(S || {}), { acting, ...look } = structuredClone(engine.defaults || {}); for (const p of [look, rest]) delete p.clothes?.moving; /* a matter of the machine, not of the person */ engine.set(look); engine.set(rest); }   // start from the plain defaults so nothing of the last person sticks
+      if (self.current?.id !== e.id) remember(); const S = e.params || p.params; if (!keep) { for (const k in H.sliders.face) H.setFace(k, S?.face?.[k] || 0); for (const k in H.sliders.body) H.setBody(k, S?.body?.[k] || 0); const { face, body, pose, ...rest } = structuredClone(S || {}), { acting, pose: held, ...look } = structuredClone(engine.defaults || {}); for (const p of [look, rest]) delete p.clothes?.moving; /* a matter of the machine, not of the person */ engine.set(look); engine.set(rest); }   // start from the plain defaults so nothing of the last person sticks
       H.setPerson(p); for (const x of spent.splice(0)) let_go(x); self.current = Object.assign(p, { name: e.name, params: S, first: e.first }); if (e.more) { bag = bag.filter(id => id !== e.id); had.push(e.id); } engine.reset = true; dress(); came = e.local && !keep ? JSON.stringify(look(e)) : null; await tell(p, wanted); if (wanted()) { self.trim(); if (e.local && !e.thumb) setTimeout(face, 2500, e); } return p;
     },
     find,
