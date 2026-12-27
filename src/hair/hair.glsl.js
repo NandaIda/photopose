@@ -81,7 +81,7 @@ void main(){
   vec3 S=fibre(T,V,L,si,bb+uLDir[i].w*.3,uLook.y,.6)*(Td+.3*(Tf-Td))+ms*Tf*mix(1.,.75,exp(-tau));if(sleek>0.)S+=gloss(T,V,L,bb+uLDir[i].w*.3)*uLook.y*sleek*max(0.,exp(-.8*max(0.,tau-1.3))-exp(-tau));col+=uLCol[i].rgb*sh*S;}
  if(uFlags.x<.5){ /* sky without the extracted key lights, as wide lobes */
   vec3 Na=normalize(mix(Nf,No,.55)),E=envDiffuse(Na),Er=envDiffuse(normalize(Nf-T*.25)),Eb=envDiffuse(-V);vec3 oc=pow(vec3(open),mix(vec3(1.1),vec3(.75),pow(Ca,vec3(.4))));
-  col+=C*E*oc*uLook.w*1.05*alone+Er*(open*(.032*uLook.y+.035*exp(-si*3.4))+.024*uLook.y*sleek*sqrt(open)*cv)+Eb*exp(-si*1.7)*.16*open*open;}
+  col+=C*E*oc*uLook.w*1.05*alone+Er*(open*(.032*uLook.y+.035*exp(-si*3.4))+.010*uLook.y*sleek*sqrt(open)*cv)+Eb*exp(-si*1.7)*.16*open*open;}
  /* gaps between locks are dark, crests catch the light. Between white hairs the furrows of combed hair are lit through them, or silver hair looks striped */
  col*=root*pow(vec3(mix(cv,1.,away*.7)),mix(vec3(1.15),vec3(.95),pow(Ca,vec3(.5)))*(1.-.5*sleek*share));oC=vec4(max(col,0.),a*smoothstep(0.,.04,uLod.z));
  if(any(isnan(oC))||any(isnan(oP))){oP=vec4(0);oC=vec4(0);}
