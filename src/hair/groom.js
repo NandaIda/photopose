@@ -215,7 +215,7 @@ export class Groomer {
         } else { px = dx; py = dy; pz = dz; }
         py -= g; l = 1 / (hypot(px, py, pz) + 1e-6); dx += (px * l - dx) * turn; dy += (py * l - dy) * turn; dz += (pz * l - dz) * turn; l = 1 / (hypot(dx, dy, dz) + 1e-9); dx *= l; dy *= l; dz *= l; let X = x + dx * h, Y = y + dy * h, Z = z + dz * h;
         if (long || !radial) { const cl = min(.0012, s * .5) + (long ? off0 * .35 * (1 - exp(-s / .05)) : 0); sd = sdf.at(X, Y, Z); if (sd < cl) { if (!radial) sdf.soft(X, Y, Z); const m = cl - sd; X += sdf.gx * m; Y += sdf.gy * m; Z += sdf.gz * m; dx = X - x; dy = Y - y; dz = Z - z; l = 1 / (hypot(dx, dy, dz) + 1e-9); dx *= l; dy *= l; dz *= l; } }
-        if (Y < hemJ && y >= hemJ && s > .03) { fr = (y - hemJ) / (y - Y + 1e-9); used = k; D[3 * k] = X; D[3 * k + 1] = Y; D[3 * k + 2] = Z; break; } x = X; y = Y; z = Z; D[3 * k] = x; D[3 * k + 1] = y; D[3 * k + 2] = z;
+        if (Y < hemJ && s > .015) { fr = y < hemJ ? 1 : (y - hemJ) / (y - Y + 1e-9); /* also what grows so low that it passed the line at once */ used = k; D[3 * k] = X; D[3 * k + 1] = Y; D[3 * k + 2] = Z; break; } x = X; y = Y; z = Z; D[3 * k] = x; D[3 * k + 1] = y; D[3 * k + 2] = z;
       }
       const T = used - 1 + fr; eff[i] = T * h; len[i] = eff[i] / adv; const o = i * K * 3; for (let k = 0; k < K; k++) { const u = T * k / (K - 1), a = min(used - 1, u | 0), w = u - a; for (let e = 0; e < 3; e++) raw[o + 3 * k + e] = D[3 * a + e] + (D[3 * a + 3 + e] - D[3 * a + e]) * w; }
     };
