@@ -73,7 +73,7 @@ void main(){
  /* light that has gone through other hairs keeps the hair's colour: grows with depth, dies quickly in dark hair */
  vec3 af=mix(vec3(.30),vec3(.93),pow(Ca,vec3(.32)));vec3 col=vec3(0);
  /* the volume is too coarse for the uppermost hairs of a tight layer: it lets them stand in the shade of their own neighbours */
- float sleek=uSleek>0.?uSleek*(1.-smoothstep(uMore.w-.05,uMore.w+.05,s))*smoothstep(.01,.12,s):0.;
+ float sleek=uSleek>0.?uSleek*(1.-smoothstep(uMore.w-.05,uMore.w+.05,s))*smoothstep(.01,.12,s):0.,cv=crev(t);
  for(int i=0;i<lightCount();i++){
   vec3 L=uLDir[i].xyz;float sh=bodyShadow(i,P,Ns,nz);if(kind>=3){float e=dot(Ns,L);sh*=kind==4?1.:smoothstep(-.6,.1,e);}if(sh<=0.)continue;
   float tau=vol?hairTau(u,HM*L,nz)*leak*(1.-.65*away):kind==4&&uHair.z>.5?hairTau(u,HM*L,nz)*1.5:0.;vec3 Td=vec3(exp(-tau)),Tf=exp(-tau*(1.-af));
@@ -81,9 +81,9 @@ void main(){
   vec3 S=fibre(T,V,L,sa,bb+uLDir[i].w*.3,uLook.y,.6)*(Td+.3*(Tf-Td))+ms*Tf*mix(1.,.75,exp(-tau));if(sleek>0.)S+=gloss(T,V,L,bb+uLDir[i].w*.3)*uLook.y*sleek*max(0.,exp(-.8*max(0.,tau-1.3))-exp(-tau));col+=uLCol[i].rgb*sh*S;}
  if(uFlags.x<.5){ /* sky without the extracted key lights, as wide lobes */
   vec3 Na=normalize(mix(Nf,No,.55)),E=envDiffuse(Na),Er=envDiffuse(normalize(Nf-T*.25)),Eb=envDiffuse(-V);vec3 oc=pow(vec3(open),mix(vec3(1.1),vec3(.75),pow(Ca,vec3(.4))));
-  col+=C*E*oc*uLook.w*1.05*alone+Er*(open*(.032*uLook.y+.035*exp(-sa*3.4))+.05*uLook.y*sleek*sqrt(open))+Eb*exp(-sa*1.7)*.16*open*open;}
+  col+=C*E*oc*uLook.w*1.05*alone+Er*(open*(.032*uLook.y+.035*exp(-sa*3.4))+.024*uLook.y*sleek*sqrt(open)*cv)+Eb*exp(-sa*1.7)*.16*open*open;}
  /* gaps between locks are dark, crests catch the light */
- col*=root*pow(vec3(mix(crev(t),1.,away*.7)),mix(vec3(1.15),vec3(.95),pow(Ca,vec3(.5))));oC=vec4(max(col,0.),a*smoothstep(0.,.04,uLod.z));
+ col*=root*pow(vec3(mix(cv,1.,away*.7)),mix(vec3(1.15),vec3(.95),pow(Ca,vec3(.5))));oC=vec4(max(col,0.),a*smoothstep(0.,.04,uLod.z));
  if(any(isnan(oC))||any(isnan(oP))){oP=vec4(0);oC=vec4(0);}
 }`;
 export const RIBBON_VS = `
