@@ -4,6 +4,7 @@ import { Program, texture, target, fullscreen, FULL_VS, download } from './gl.js
 import { mul, rotAbout, ident, xform } from './math.js';
 import { Legs, split, NAMES as LEGS, PARENTS, COUNT } from './legs.js';
 import { ARM, isLeg, place, follow } from './between.js';
+import { Armpit } from './armpit.js';
 import { Skirt } from './skirt.js';
 export const W = 512;                       // width of all per-vertex textures; texel of vertex i = (i & 511, i >> 9)
 const T = { float32: Float32Array, uint32: Uint32Array, int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array, int8: Int8Array };
@@ -41,7 +42,7 @@ export class Human {
     this.sliders = { face: Object.fromEntries(m.faceSliders.map(n => [n, 0])), body: Object.fromEntries(m.bodySliders.map(n => [n, 0])) };
     this.expr = new Float32Array(68); this.exprIndex = Object.fromEntries(m.expressions.map((n, i) => [n, i])); this.jointIndex = Object.fromEntries(m.joints.map((n, i) => [n, i]));
     this.pose = new Float32Array(48);        // axis-angle per joint, in rest (world-aligned) axes
-    this.root = [0, 0, 0]; this.fingers = new Float32Array(2);   // extra closing of the left and right hand, -1 open … 0 at ease … 1 half shut
+    this.armpit = new Armpit(this); this.root = [0, 0, 0]; this.fingers = new Float32Array(2);   // extra closing of the left and right hand, -1 open … 0 at ease … 1 half shut
     this.extras = [];                        // garments, see addGeometry
     this.capacity = W * 256;
     this.rest = new Float32Array(this.capacity * 3); this.cur = new Float32Array(this.capacity * 4); this.joints = new Float32Array(COUNT * 3); this.joints.set(a.joints); this.eyes = m.eyes.map(e => e.slice());
@@ -165,13 +166,13 @@ export class Human {
   }
   /** Where the skeleton takes a geometry vertex now, without expression and moving cloth. */
   posed(i, o = [0, 0, 0]) {
-    let I = this.boneIdx, V = this.boneWgt, k = i * 4; if (i >= this.nBody) { const g = this.extras.find(q => i < q.off + q.n); I = g.boneIdx; V = g.boneWgt; k = (i - g.off) * 4; } const r = this.rest, x = r[i * 3], y = r[i * 3 + 1], z = r[i * 3 + 2]; let a = 0, b = 0, c = 0, t = 0, l = 0;
+    let I = this.boneIdx, V = this.boneWgt, k = i * 4; if (i >= this.nBody) { const g = this.extras.find(q => i < q.off + q.n); I = g.boneIdx; V = g.boneWgt; k = (i - g.off) * 4; } const r = this.rest, f = this.armpit.by.get(i), x = r[i * 3] + (f ? f[0] : 0), y = r[i * 3 + 1] + (f ? f[1] : 0), z = r[i * 3 + 2] + (f ? f[2] : 0); let a = 0, b = 0, c = 0, t = 0, l = 0;
     for (let e = k + 4; k < e; k++) { const w = V[k], m = this.J[I[k]]; if (!w) continue; t += w; if (isLeg(I[k])) l += w; a += w * (m[0] * x + m[4] * y + m[8] * z + m[12]); b += w * (m[1] * x + m[5] * y + m[9] * z + m[13]); c += w * (m[2] * x + m[6] * y + m[10] * z + m[14]); } a /= t; b /= t; c /= t;
     if (l) { const h = l / t * Math.min(1, Math.max(0, (y - .08) / (this.joints[1] - .08))), q = xform(this.sway, [a, b, c]); a += h * (q[0] - a); b += h * (q[1] - b); c += h * (q[2] - c); } o[0] = a; o[1] = b; o[2] = c; return o;
   }
   /** Call once per frame after changing expr / pose / sliders. dt: seconds since the last call. */
   update(dt = 0) {
-    if (this.dirtyShape) this.shape(); this._express(); this.Jlast.set(this.Jflat); this.swayLast.set(this.sway); this._rig(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, ...this.bones(), uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };
+    if (this.dirtyShape) this.shape(); this._express(); this.Jlast.set(this.Jflat); this.swayLast.set(this.sway); this._rig(); this.armpit.update(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, ...this.bones(), uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };
     fullscreen(gl, this.pSkin, this.rtPos[this.flip], U, vp);
     if (this.first) { fullscreen(gl, this.pSkin, this.rtPos[this.flip ^ 1], U, vp); this.prevHead.set(this.head); this.Jlast.set(this.Jflat); this.swayLast.set(this.sway); this.first = false; }
     const c = this.cloth; if (c) { c.update(dt); c.carry(u => fullscreen(gl, this.pCloth, this.rtPos[this.flip], { ...U, ...u }, [0, c.tCarry.y0, W, c.tCarry.rows])); }

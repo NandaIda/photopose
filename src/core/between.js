@@ -25,7 +25,7 @@ export function spread(n, pos, J, W, full, dress) {
       if (t < 0) { // upper arm: its turn grows from the shoulder to just above the elbow, where the bend begins
         const b = smooth(-B, 0, t), x = clamp((along(U, i * 3) - .03) / (U.l * .75 - .03)) * 2; s[h + 3] = m * b; const r = m * (1 - b); if (x < 1) { s[h + 1] = r * (1 - x); s[h + 2] = r * x; } else { s[h + 2] = r * (2 - x); s[a] = r * (x - 1); }
       } else { const b = smooth(0, B, t), x = clamp((t - ELBOW * .6) / (F.l * .92 - ELBOW * .6)) * 2, r = m * b; s[h + 3] = m - r; if (x < 1) { s[h + 4] = r * (1 - x); s[h + 5] = r * x; } else { s[h + 5] = r * (2 - x); s[a + 1] = r * (x - 1); } }
-      const c = s[a - 1], u = s[h + 1]; if (c && u) { const x = 1.2 * c * u / (c + u); s[a - 1] -= x; s[h + 1] -= x; s[h] = 2 * x; }
+      const c = s[a - 1], u = s[h + 1]; if (c && u) { const x = Math.min(c, u, 1.2 * c * u / (c + u)); s[a - 1] -= x; s[h + 1] -= x; s[h] = 2 * x; }
     }
     let t = 0; const L = []; for (let c = 0; c < 4; c++) { let b = 0; for (let j = 1; j < COUNT; j++) if (s[j] > s[b]) b = j; L.push([b, s[b]]); t += s[b]; s[b] = 0; } let left = full; for (let c = 3; c >= 0; c--) { const v = c ? (full === 255 ? Math.round(L[c][1] / t * full) : L[c][1] / t * full) : left; J[o + c] = v ? L[c][0] : 0; W[o + c] = v; left -= v; }
   }
