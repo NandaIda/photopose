@@ -3,6 +3,7 @@
 import { Program, texture, target, fullscreen, FULL_VS, download } from './gl.js';
 import { mul, rotAbout, ident, xform } from './math.js';
 import { Legs, split, NAMES as LEGS, PARENTS, COUNT } from './legs.js';
+import { Skirt } from './skirt.js';
 export const W = 512;                       // width of all per-vertex textures; texel of vertex i = (i & 511, i >> 9)
 const T = { float32: Float32Array, uint32: Uint32Array, int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array, int8: Int8Array };
 export function unpack(meta, buf) {
@@ -50,7 +51,7 @@ export class Human {
     this.pNrm = new Program(gl, 'normals', FULL_VS, FS_NRM);
     const own = split(this.nBody, a.base, a.skinIdx, a.skinWgt, 'skin'); this.boneIdx = own.idx; this.boneWgt = own.wgt; /* with the legs; a.skinIdx keeps the model's own joints, by which others tell arms from trunk */ this._static(0, this.nGeo, own.idx, own.wgt, a.ring);
     if (a.curlIdx) { const c = a.curlDelta, k = m.arrays.curlDelta.scale; this.curlScale = k; for (let i = 0; i < a.curlIdx.length; i++) { const q = o => Math.round(c[i * 3 + o] / k) + 128; this.cur[a.curlIdx[i] * 4 + 3] = q(0) + 256 * q(1) + 65536 * q(2); } }   // three bytes in the spare channel of the rest texture
-    this.J = Array.from({ length: COUNT }, ident); this.Jflat = new Float32Array(COUNT * 16); this.Jlast = new Float32Array(COUNT * 16); this.sway = ident(); this.swayLast = ident(); this.legs = new Legs(this); this.head = ident(); this.prevHead = ident();
+    this.J = Array.from({ length: COUNT }, ident); this.Jflat = new Float32Array(COUNT * 16); this.Jlast = new Float32Array(COUNT * 16); this.sway = ident(); this.swayLast = ident(); this.legs = new Legs(this); this.skirt = new Skirt(this); this.head = ident(); this.prevHead = ident();
     this._vao(); this.dirtyShape = true; this.first = true;
   }
   /** Uploads skinning and, if given, ring data for vertices [off, off+n). */
@@ -124,9 +125,9 @@ export class Human {
     const mix = this.mixed(), add = skin => mix.forEach((w, s) => { if (!w || !!D.bodyMix[s].skin !== skin) return; const I = a.mixIdx, M = a.mixDelta, o = s * I.length; for (let i = 0; i < I.length; i++) rest[I[i] * 3 + 2] += w * M[o + i]; }); add(false);
     for (let e = 0; e < 2; e++) { const c = eyeMove[e]; for (const v of ev[e]) for (let k = 0; k < 3; k++) c[k] += (rest[v * 3 + k] - this.personBase[v * 3 + k]) / ev[e].length; this.eyes[e] = [0, 1, 2].map(k => this.personEyes[e][k] + c[k]).concat(this.personEyes[e][3]); const j = 6 + e; for (let k = 0; k < 3; k++) this.joints[j * 3 + k] = this.eyes[e][k]; }
     for (const g of this.extras) {           // garments follow the body's shape change; left alone when nothing they lie on has moved, e.g. while a face slider is dragged
-      const U = g.near ||= Uint16Array.from(new Set(g.bindIdx)), seen = g.seen ||= new Float32Array(U.length * 3).fill(9); let far = false; for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) if (Math.abs(rest[U[i] * 3 + k] - seen[i * 3 + k]) > 4e-5) far = true; if (!far) continue; for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) seen[i * 3 + k] = rest[U[i] * 3 + k];
+      const U = g.near ||= Uint16Array.from(new Set(g.bindIdx)), seen = g.seen ||= new Float32Array(U.length * 3).fill(9); let far = false; for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) if (Math.abs(rest[U[i] * 3 + k] - seen[i * 3 + k]) > 4e-5) far = true; if (!far) { if (g.still) rest.set(g.still, g.off * 3); continue; } for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) seen[i * 3 + k] = rest[U[i] * 3 + k];
       for (let i = 0; i < g.n; i++) for (let k = 0; k < 3; k++) { let d = 0; for (let c = 0; c < 4; c++) { const b = g.bindIdx[i * 4 + c] * 3 + k; d += g.bindWgt[i * 4 + c] * (rest[b] - this.template[b]); } rest[(g.off + i) * 3 + k] = g.base[i * 3 + k] + d; }
-      g.afterShape?.(this, g);
+      g.afterShape?.(this, g); if (g.def?.dress) g.still = rest.slice(g.off * 3, (g.off + g.n) * 3); // before skirt.js lays it round the legs
     }
     add(true);                               // the hollow between the breasts and the cleft of the seat: cloth spans them, so the clothes were fitted without them
     for (let i = 0; i < this.nGeo; i++) { this.cur[i * 4] = rest[i * 3]; this.cur[i * 4 + 1] = rest[i * 3 + 1]; this.cur[i * 4 + 2] = rest[i * 3 + 2]; }
@@ -144,11 +145,13 @@ export class Human {
     for (let e = 0; e < 2; e++) { const c = this.eyes[e], L = this.lids[e]; for (let k = 0; k < L.length; k += 2) { const v = L[k] * 4, r = L[k + 1], x = cur[v] - c[0], y = cur[v + 1] - c[1], z = cur[v + 2] - c[2], d = Math.hypot(x, y, z); if (d < r) { const q = r / d; cur[v] = c[0] + x * q; cur[v + 1] = c[1] + y * q; cur[v + 2] = c[2] + z * q; } } }
     const gl = this.gl, h = Math.ceil(n / W); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, h, gl.RGBA, gl.FLOAT, cur.subarray(0, h * W * 4));
   }
+  /** Sends the places at rest of n vertices from `off` on (in `cur`) to the graphics card. */
+  uploadRest(off, n) { const gl = this.gl, y = Math.floor(off / W), e = Math.ceil((off + n) / W); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, W, e - y, gl.RGBA, gl.FLOAT, this.cur.subarray(y * W * 4, e * W * 4)); }
   /** What a shader needs to put a point at rest where the skeleton takes it, now or one frame ago. */
   bones(last) { return { uJ: last ? this.Jlast : this.Jflat, uSway: last ? this.swayLast : this.sway, uLegs: [.08, 1 / (this.joints[1] - .08)] }; }
   /** The pose of the hips comes from legs.js; `pose` and `root` of the hips are the small sway on top of it, which does not reach the feet. */
   _rig(trial) {
-    const P = this.meta.parents, p = this.joints, G = this.legs; const L = new Float32Array(16); if (!trial) this.prevHead.set(this.head); G.solve();
+    const P = this.meta.parents, p = this.joints, G = this.legs; const L = new Float32Array(16); if (!trial) this.prevHead.set(this.head); G.solve(); this.skirt.fit();
     for (let j = 0; j < 16; j++) { if (P[j] < 0) { rotAbout(this.pose.subarray(0, 3), xform(G.base, p), this.sway); for (let k = 0; k < 3; k++) this.sway[12 + k] += this.root[k]; mul(this.sway, G.base, this.J[0]); } else { rotAbout(this.pose.subarray(j * 3, j * 3 + 3), p.subarray(j * 3, j * 3 + 3), L); mul(this.J[P[j]], L, this.J[j]); } this.Jflat.set(this.J[j], j * 16); }
     G.J.forEach((m, k) => { this.J[16 + k].set(m); this.Jflat.set(m, (16 + k) * 16); }); if (!trial) this.head.set(this.J[5]);
   }
