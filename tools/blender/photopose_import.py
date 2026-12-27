@@ -208,6 +208,72 @@ def hold(o, rig, bone):
     o.matrix_parent_inverse = (rig.matrix_world @ b.matrix_local @ Matrix.Translation((0, b.length, 0))).inverted()
 
 
+# ---------------------------------------------------------------- bones
+def helpers(file, rig):
+    """The joints between the joints follow the real ones, as src/core/between.js does it: half the bend of knee, elbow and shoulder, and the turn of an arm about its length shared out along it."""
+    nodes_, world = file.json["nodes"], {}
+
+    def walk(i, m):
+        n = nodes_[i]
+        m = m @ Matrix([n["matrix"][r::4] for r in range(4)])
+        world[n["name"]] = m
+        for c in n.get("children", ()):
+            if "matrix" in nodes_[c]:
+                walk(c, m)
+
+    walk(file.json["skins"][0]["joints"][0], TO_BLENDER)
+    sets = []
+    for s in ("left_", "right_"):
+        sets += [(s + "shoulder", s + "arm", s + "elbow", ("shoulder_half", "arm_still", "arm_half"), s), (s + "arm", s + "elbow", s + "hand", ("elbow_half", "elbow_still", "elbow_turn"), s), (s + "thigh", s + "knee", s + "ankle", ("knee_half",), s)]
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    bones, hidden, todo = rig.data.edit_bones, [], []
+    for a, b, c, names, s in sets:
+        # both bones seen in the same axes, y along the lower one: what lies between the two is the turn the app has there
+        axes = (world[b].inverted() @ world[c]).to_translation().normalized().to_track_quat("Y", "Z").to_matrix()
+
+        def frame(m):
+            t = (m.to_3x3().normalized() @ axes).to_4x4()
+            t.translation = world[b].to_translation()
+            return t
+
+        for name, parent in ((b + "_from", a), (b + "_to", b)):
+            e = bones.new(name)
+            e.head, e.tail = (0, 0, 0), (0, .05, 0)
+            e.matrix, e.parent, e.use_deform = frame(world[parent]), bones[parent], False
+            hidden.append(name)
+        for n in names:
+            e = bones[s + n]
+            e.use_connect = False
+            e.matrix = frame(world[s + n])
+            hidden.append(s + n)
+        todo.append((b, [s + n for n in names]))
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    def bind(name, kind, target, share=1.):
+        k = rig.pose.bones[name].constraints.new(kind)
+        k.target, k.subtarget, k.influence = rig, target, share
+        if kind == "DAMPED_TRACK":
+            k.track_axis, k.head_tail = "TRACK_Y", 1
+
+    for b, names in todo:
+        for i, n in enumerate(names):
+            bind(n, "COPY_ROTATION", b + "_from")
+            if len(names) == 1:
+                bind(n, "COPY_ROTATION", b + "_to", .5)
+                continue
+            bind(n, "DAMPED_TRACK", b + "_to", 1 if i else .5)
+            if i == 2:
+                bind(n, "COPY_ROTATION", b + "_to", .5)
+    group = rig.data.collections.new("Helpers")
+    for n in hidden:
+        b = rig.data.bones[n]
+        for c in list(b.collections):
+            c.unassign(b)
+        group.assign(b)
+    group.is_visible = False
+
+
 # ---------------------------------------------------------------- the place
 def light(file, scene, where):
     e = file.extra
@@ -428,6 +494,7 @@ def load(path, context=None):
     if rig:
         rig.show_in_front = True
         rig.data.display_type = "STICK"
+        helpers(file, rig)
     dress([m for m in bpy.data.materials if m not in old["materials"]], file.extra)
     hair(file, rig, where)
     light(file, scene, where)
