@@ -108,7 +108,7 @@ class Scene {
   }
   /** Joints and weights (sum exactly 255) of a vertex. */
   bind(geo, o, J, W) {
-    const H = this.H; let I = H.a.skinIdx, V = H.a.skinWgt, k = geo; if (geo >= H.nBody) { const x = H.extras.find(q => geo >= q.off && geo < q.off + q.n); I = x.skinIdx; V = x.skinWgt; k = geo - x.off; }
+    const H = this.H; let I = H.boneIdx, V = H.boneWgt, k = geo; if (geo >= H.nBody) { const x = H.extras.find(q => geo >= q.off && geo < q.off + q.n); I = x.boneIdx; V = x.boneWgt; k = geo - x.off; }
     let sum = 0, top = 0; for (let c = 0; c < 4; c++) { const w = V[k * 4 + c]; J[o + c] = w ? I[k * 4 + c] : 0; W[o + c] = w; sum += w; if (w > W[o + top]) top = c; } W[o + top] += 255 - sum;
   }
   /** Adds triangles as an object. piece: from Reader.shapes; keep: which corners' triangles; joint: a bone that carries all of it, else every vertex follows its own; morph: [{index, move}] per expression, in vertices of the piece. */
