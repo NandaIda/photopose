@@ -33,7 +33,7 @@ uniform vec4 uLid[${NS + 1}];/* y of the upper and lower lid edge, z of both, ev
 vec2 lidGap(vec3 q){float t=saturate((q.x-uLidX.x)/(uLidX.y-uLidX.x))*${NS}.;int i=min(int(t),${NS - 1});vec2 a=mix(uLid[i].xy,uLid[i+1].xy,t-float(i));return vec2(a.x-q.y,q.y-a.y)-.7*max(max(uLidX.x-q.x,q.x-uLidX.y),0.);}
 /* how much of a cone of light (half width tan w) toward d gets out between the lids; p, d in head space */
 float lidVis(vec3 p,vec3 d,float w,float lash,float slack){float r=length(p)+uLidX.z*(1.-.45*slack),b=dot(p,d),t=-b+sqrt(max(b*b-dot(p,p)+r*r,0.));vec2 g=lidGap(p+t*d)+.7*slack;float s=w*t+.18;float v=smoothstep(-s,s,g.x)*smoothstep(-s,s,g.y);
- if(lash>0.){r+=4.5;t=-b+sqrt(max(b*b-dot(p,p)+r*r,0.));vec3 q=p+t*d;float u=-lidGap(q).x,c=sin(q.x*4.6+sin(q.x*1.7)*1.3+u*.12*q.x);/* single lashes show in the mirror of the cornea */v*=1.-lash*uLidX.w*smoothstep(-1.5,1.,u)*(1.-.6*smoothstep(4.,9.,u))*(1.+.75*c*smoothstep(.12,.03,w)*step(.7,lash));}return v;}
+ if(lash>0.){r+=4.5;t=-b+sqrt(max(b*b-dot(p,p)+r*r,0.));vec3 q=p+t*d;float u=-lidGap(q).x,c=.6*sin(q.x*3.1+2.*sin(q.x*1.13+uWet.z)+u*.4)+.4*sin(q.x*7.3+uWet.z*5.-u*.5);/* single lashes show in the mirror of the cornea */v*=1.-lash*uLidX.w*smoothstep(-1.5,1.,u)*(1.-.6*smoothstep(4.,9.,u))*(1.+.7*c*smoothstep(.12,.03,w)*step(.7,lash));}return v;}
 float faceVis(vec3 d,float w){float a=(atan(d.y,d.x)/(2.*PI)+1.)*32.;int i=int(a);float h=mix(uHor[(i>>2)&7][i&3],uHor[((i+1)>>2)&7][(i+1)&3],fract(a));return smoothstep(h-w,h+w,d.z);}
 float lidAO(vec3 p){vec2 g=max(lidGap(p),0.);return saturate(.5*g.x/sqrt(g.x*g.x+11.)+.5*g.y/sqrt(g.y*g.y+1.8))*mix(.62,1.,smoothstep(-.2,2.4,g.x));}
 `;
@@ -105,7 +105,7 @@ void surface(inout Out o){
  vec2 eb=envBRDF(rq,NoV);float F=(.0265*eb.x+eb.y*.9)*sheen*1.3;vec3 sp=envSpecular(Rf,rq)*vis*specShadow(Rf,rq,sh);sp+=D0*uSkinTone*(1.-vis)*.8;
  for(int i=0;i<min(lightCount(),2);i++)if(uLCol[i].w>.5){vec3 l=uLamp[i].xyz;float rad=uLamp[i].w,ed=max(rough*rough*2.2,crv*.7)+.006;vec3 t=normalize(cross(vec3(0,1,.001),l)),b=cross(l,t);vec2 a=abs(vec2(dot(Rf,t),dot(Rf,b)));float z=dot(Rf,l);
    float m=z>0.?1.-smoothstep(max(rad-ed,0.),rad+ed,max(a.x,a.y)+.12*min(a.x,a.y)):0.;sp+=uLCol[i].rgb*(m*vis*sh[i]/(4.*sq(rad+ed*.6)));}
- if(kind<.5&&uSoftC.g>0.){vec3 d=uSoft.xyz-vP;float l=length(d);d/=l;float z=dot(Rf,d);if(z>.2){vec3 t=normalize(cross(vec3(0,1,0),d)),b=cross(d,t);float k=l/uSoft.w,e=(.035+crv*.5)*k;vec2 a=vec2(dot(Rf,t)*1.12,dot(Rf,b))*k/z,p=a*a;sp+=uSoftC*uEnvRot.z*(smoothstep(1.+e,1.-e,sqrt(sqrt(dot(p,p))))*(.86+.22*a.y)*vis*(1.-eyeW));}}
+ if(kind<.5&&uSoftC.g>0.){vec3 d=uSoft.xyz-vP;float l=length(d);d/=l;float z=dot(Rf,d);if(z>.2){vec3 t=normalize(cross(vec3(0,1,0),d)),b=cross(d,t);float k=l/uSoft.w,e=(.035+crv*.5)*k;vec2 a=vec2(dot(Rf,t)*1.12,dot(Rf,b))*k/z,p=a*a;sp+=uSoftC*uEnvRot.z*(smoothstep(1.+e,1.-e,mix(length(a),sqrt(sqrt(dot(p,p))),.35))*(.86+.22*a.y)*vis*(1.-eyeW));}}
  /* contact shade right under the upper lid and its lashes: put on after scattering, which would blur it away */
  float und=kind>1.5?1.:mix(1.,smoothstep(-.5,3.1,gp.x),kind>.5?smoothstep(0.,1.,gp.y):1.),crn=smoothstep(-1.,7.,gp.x+gp.y);o.albedo*=mix(vec3(.50,.455,.435),vec3(1),und)*mix(vec3(.62,.575,.555),vec3(1),kind>1.5?.6+.4*crn:crn);iris*=mix(.66,1.,und);sp*=mix(1.,mix(.30,1.,smoothstep(.0,1.6,gp.x)),kind<.5?eyeW:0.);
  o.specular=iris*(1.-lim)+sp*F;o.N=N;
