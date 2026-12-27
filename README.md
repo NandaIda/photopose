@@ -12,7 +12,7 @@ This is a separate copy of [super3/photohuman](https://github.com/super3/photohu
 - **Whole people.** Skin with light scattering under the surface, eyes with a refracting cornea, hair grown strand by strand, and clothes that swing and fold when they move. Everyone has their own build, with height in feet and inches.
 - **More people behind one button.** Random brings in one of fourteen more invented people, each with their own face, skin, build, hair and clothes.
 - **They act.** They blink, breathe, look around and show feelings. Type a line in English and they say it in one of eight voices, with matching lips.
-- **Tattoos.** Eight drawings or your own picture, dragged over the skin of arms, hands and neck, with size, turn, ink and strength (Look → Skin).
+- **Tattoos.** Eight drawings or your own picture, dragged over the skin of arms, hands, neck and, in a singlet, shoulders, with size, turn, ink and strength (Look → Skin).
 - **Change everything.** Face, body, skin, eyes, 17 hair styles, clothes, glasses, earrings, and ten places to stand in, each with its own light.
 - **Render photo.** Averages hundreds of passes with soft light and real lens blur into a still of up to 3200 pixels.
 - **Export to Blender** (in the “…” menu). One `.glb` file with the person as they are on screen: shape, bones, 68 expressions, textures, hair, light and camera. See [tools/blender](tools/blender/README.md).
