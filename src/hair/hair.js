@@ -111,7 +111,7 @@ class Hair {
   _upload(k, o) {
     const gl = this.gl, old = this.layers[k]; if (!o) { this._free(old); this.layers[k] = null; return; }
     const L = { kind: KIND[k], name: k, n: o.n, K: o.K, per: o.per, rows: o.rows, taper: o.taper, pts: texture(gl, 2048, o.rows, 'RGBA16F', o.pts), A: texture(gl, 1024, o.attrRows, 'RGBA32UI', o.A), B: texture(gl, 1024, o.attrRows, 'RGBA32F', o.B), rt: target(gl, 2048, o.rows, ['RGBA32F', 'RGBA16F', 'RGBA16F']) };
-    L.fine = o.fine || 0; L.more = [L.fine, o.root || 0, o.grain || 1, o.tie || 1]; let w = 0; const m = min(o.n - L.fine, 4000); for (let i = 0; i < m; i++) w += o.B[(L.fine + i) * 4 + 1]; L.width = w / m; L.meanLen = o.sumLen / max(1, o.n); L.step = o.step || (o.curly ? 2.3 : 6); L.adv = o.adv || 1; if (o.guides) L.sim = new Sim(gl, o.guides); this._free(old); this.layers[k] = L;
+    L.fine = o.fine || 0; L.more = [L.fine, o.root || 0, o.grain || 1, o.tie || 1]; L.sleek = o.sleek || 0; let w = 0; const m = min(o.n - L.fine, 4000); for (let i = 0; i < m; i++) w += o.B[(L.fine + i) * 4 + 1]; L.width = w / m; L.meanLen = o.sumLen / max(1, o.n); L.step = o.step || (o.curly ? 2.3 : 6); L.adv = o.adv || 1; if (o.guides) L.sim = new Sim(gl, o.guides); this._free(old); this.layers[k] = L;
   }
   _volume(v) {
     const e = this.engine, gl = this.gl; if (this.vol) freeTex(gl, this.vol); if (this.volOut) freeTex(gl, this.volOut); this.vol = this.volOut = null; if (v.none) { e.hairVolume = { tex: e.dummy3D, matrix: e.hairVolume.matrix, density: 0, reach: .06, on: false }; return; }
@@ -139,7 +139,7 @@ class Hair {
       if (L.sim) { if (this.dt > 0 && !photo) { L.sim.stamp = this.frame; L.sim.step(this.dt, H.J[5], H.J[3], +P.hair.wind, e.time); } e.hairVolume.density = this._dens() * Math.exp(-max(0, L.sim.loose - .002) * 75); } // the shadow volume keeps the groomed shape: fade it on the skin while hair is elsewhere
       const rows = Math.ceil(L.drawn / L.per), S = L.sim, fz = L.kind === 4 ? max(0, P.fuzz * 2) * near : 1;
       fullscreen(gl, this.pStrand, L.rt, { ...sh, tPts: L.pts, tA: L.A, tB: L.B, tVol: this.vol || e.dummy3D, tSim: S ? S.now : this.zero, tSimPrev: S ? photo ? S.now : S.last : this.zero, uLay: [L.K, L.per, L.drawn, L.kind], uLod: [fz * L.wide, f, L.grown, L.taper], uMore: L.more, ...uniformsOf(P, L.kind, e.skin?.look?.melanin),
-        uLook: lk.look, uLeak: lk.leak, uSimOn: S ? [1, S.n, S.K, L.adv] : [0, 1, 1, 1], ...(S ? S.uniforms(H.J[5], H.J[3]) : { tSdfH: e.dummy3D, tSdfB: e.dummy3D }), uDens: this.dens * L.grown,
+        uLook: lk.look, uSleek: L.sleek, uLeak: lk.leak, uSimOn: S ? [1, S.n, S.K, L.adv] : [0, 1, 1, 1], ...(S ? S.uniforms(H.J[5], H.J[3]) : { tSdfH: e.dummy3D, tSdfB: e.dummy3D }), uDens: this.dens * L.grown,
       }, [0, 0, 2048, rows]);
     } this.dt = 0; gl.enable(gl.DEPTH_TEST); // full-screen passes switch it off, and the passes after this one need it
   }
