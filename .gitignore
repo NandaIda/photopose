@@ -6,3 +6,7 @@ __pycache__/
 # downloaded inputs of the tools (see tools/README.md)
 /models/
 /_site/
+# notes for Claude Code, only on this computer
+/CLAUDE.md
+# people with their faces
+*.photohuman
