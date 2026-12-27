@@ -835,14 +835,14 @@ def make_singlet(B,a):
     o=dict(id='singlet',h=.0108,fine={'neck':.0062,'armL':.007,'armR':.007,'hem':.0105},thick={JERSEY:.0012},hem_k=1.7,hems={(p,c):.02 if c=='hem' else .008 for p,c in E}); both_=lambda x,c:np.concatenate([loop(pt,M,x,p,c) for p in('front','back')]); op=lambda x:[(both_(x,'neck'),.03),(both_(x,'armL'),.045),(both_(x,'armR'),.045),(both_(x,'hem'),.05)]; return top_done(pt,B,M,x,xF,o,op)
 
 # ---- halter dresses. They are not sewn round raised arms like a top: stretch cloth starts wrapped round the body, a little too tight across and too long downwards (ruched), and only has to settle
-MINI=dict(hem=.640,flare=[(.64,1.)],v=[(1.470,.060),(1.40,.068),(1.34,.066),(1.28,.054),(1.235,.040),(1.20,.029),(1.165,.024),(1.135,.021),(1.118,.012),(1.114,0)],ruche=1.03,folds=.0030)
-GOWN=dict(hem=.045,flare=[(.045,1.62),(.20,1.36),(.36,1.14),(.50,1.),(.64,1.)],v=[(1.470,.060),(1.40,.072),(1.34,.071),(1.28,.059),(1.235,.043),(1.20,.024),(1.172,0)],ruche=1.02,folds=.0018)
-ST=dict(rho=.17,stretch=4e-3,squash=6e-3,bend=1.4e-5); D_ARM=[(1.262,.250),(1.290,.190),(1.330,.146),(1.38,.112),(1.43,.090),(1.470,.080)]; D_BACK=1.165; D_W=.25; D_NAPE=.085      # front edge at the arm: height, width; top of the back; half width of a panel; half length of the strap behind the neck
+MINI=dict(hem=.640,flare=[(.64,1.)],v=[(1.435,.068),(1.40,.068),(1.34,.066),(1.28,.054),(1.235,.040),(1.20,.029),(1.165,.024),(1.135,.021),(1.118,.012),(1.114,0)],ruche=1.03,folds=.0030)
+GOWN=dict(hem=.045,flare=[(.045,1.62),(.20,1.36),(.36,1.14),(.50,1.),(.64,1.)],v=[(1.435,.068),(1.40,.072),(1.34,.071),(1.28,.059),(1.235,.043),(1.20,.024),(1.172,0)],ruche=1.02,folds=.0018)
+ST=dict(rho=.17,stretch=4e-3,squash=6e-3,bend=1.4e-5); D_ARM=[(1.235,.250),(1.250,.215),(1.275,.180),(1.310,.148),(1.345,.124),(1.385,.105),(1.435,.088)]; D_BACK=1.165; D_W=.25; D_NAPE=.110      # front edge at the arm: height, width (ends below the ridge of a woman's shoulder, from there on it is the strap that lies on the skin; starts well below the armpit: any higher and the arm pushes the seam into a fold); top of the back; half width of a panel; half length of the strap behind the neck
 def dress_pattern(o):
     """Two panels and a strap round the nape. Panel coordinates: y is the height on the body, x the share of the way from the middle to the side seam (times D_W); above the armpit x is simply the width."""
     pt=Pattern(); pt.o=o; yH=o['hem']; yU=D_ARM[0][0]
     from scipy.interpolate import PchipInterpolator as Q; v=np.array(o['v'][::-1]); t=np.r_[0,np.cumsum(np.hypot(*np.diff(v,axis=0).T))]; k=np.linspace(0,t[-1],60); nk=np.c_[Q(t,v[:,1])(k),Q(t,v[:,0])(k)]; nk[0,0]=0; nk=nk[::-1]      # from the strap down to the middle
-    a=np.array(D_ARM); k=np.linspace(yU,1.470,50); arm=np.c_[Q(a[:,0],a[:,1])(k),k]; side=poly([D_W,yH],[D_W,yU]); sh=poly(arm[-1],nk[0])
+    a=np.array(D_ARM); k=np.linspace(yU,a[-1,0],50); arm=np.c_[Q(a[:,0],a[:,1])(k),k]; side=poly([D_W,yH],[D_W,yU]); sh=poly(arm[-1],nk[0])
     pt.add(Panel('front',[('hem',poly([-D_W,yH],[D_W,yH])),('sideL',side),('armL',arm),('shL',sh),('neck',join(nk,flipx(nk))),('shR',flipx(sh)),('armR',flipx(arm)),('sideR',flipx(side))]))
     top=bez([D_W,yU],[D_W*.72,yU-.012],[D_W*.45,D_BACK],[0,D_BACK],40); pt.add(Panel('back',[('hem',poly([-D_W,yH],[D_W,yH])),('sideR',side),('top',join(top,flipx(top))),('sideL',flipx(side))]))
     w=plen(sh)/2; l=D_NAPE; pt.add(Panel('strap',[('low',poly([-l,-w],[l,-w])),('endR',poly([l,-w],[l,w])),('up',poly([l,w],[-l,w])),('endL',poly([-l,w],[-l,-w]))]))
@@ -874,7 +874,16 @@ def dress_place(pt,M,B,gap=.0045):
                 x=np.sign(x)*np.where(abs(x)>.11,.11+(abs(x)-.11)*.35,abs(x)); z=lin(x,y); z=np.where(np.isfinite(z),z,ner(x,y))+.008; w=smooth(1.255,1.315,y)[:,None]; A_=A_*(1-w)+np.c_[x,y,z]*w
             X[m]=A_
         else:      # round the back of the neck, from one end of the front to the other
-            e=X[M.curve[('front','shL')]].mean(0); nk=P[(abs(P[:,1]-1.478)<.012)&(P[:,2]<.06)]; back=nk[abs(nk[:,0])<.02,2].min()-.007; t=x/D_NAPE; th=t*np.pi/2; a_=e[0]; X[m]=np.c_[-np.sin(th)*a_,e[1]+.004*np.cos(th)+y*.9,e[2]+(back-e[2])*np.cos(th)]
+            e=X[M.curve[('front','shL')]].mean(0); nk=P[(abs(P[:,1]-1.495)<.012)&(P[:,2]<.06)]; back=nk[abs(nk[:,0])<.02,2].min()-.004; K=61; th=np.linspace(-1,1,K)*np.pi/2; c=np.c_[-np.sin(th)*e[0],e[1]+(1.495-e[1])*np.cos(th),e[2]+(back-e[2])*np.cos(th)]; near=u[(P[:,1]>1.38)&(P[:,1]<1.58)]; T_=cKDTree(B.P[near])
+            def lift(c,g):      # out of the skin along its normal, g above it
+                d,q=T_.query(c,k=4); w_=1/(d+1e-4); w_/=w_.sum(1,keepdims=True); n_=norm((B.N[near[q]]*w_[...,None]).sum(1)); h_=((c-(B.P[near[q]]*w_[...,None]).sum(1))*n_).sum(1); return c+n_*np.maximum(g-h_,0)[:,None],n_
+            for _ in range(600):      # a string pulled tight round the neck: it lies on the skin and leaves the shoulder without a corner
+                c[1:-1]=.5*c[1:-1]+.25*(c[:-2]+c[2:]); c[K//2,1]=1.495; c[1:-1]=lift(c,.0035)[0][1:-1]
+            n_=lift(c,.0035)[1]
+            for _ in range(8): n_[1:-1]=norm(n_[1:-1]*.5+.25*(n_[:-2]+n_[2:]))
+            t_=norm(np.gradient(c,axis=0)); wd=norm(np.cross(n_,t_)); wd*=np.where((wd*wd[K//2]).sum(1)<0,-1,1)[:,None]*np.sign(wd[K//2,1]); l=np.r_[0,np.cumsum(np.linalg.norm(np.diff(c,axis=0),axis=1))]; at=(x/D_NAPE+1)/2*l[-1]; f_=lambda a:np.stack([np.interp(at,l,a[:,k]) for k in range(3)],1)
+            for side,k in (('shL',l/l[-1]),('shR',1-l/l[-1])): q=X[M.curve[('front',side)]]; q=q[np.argmin(abs(q[:,0]))]-q[np.argmax(abs(q[:,0]))]; w_=smooth(0,.42,k)[:,None]; wd=norm(wd*w_+norm(q)*(1-w_))      # it leaves the front lying flat on the shoulder and turns upright along the neck
+            X[m]=lift(f_(c)+norm(f_(wd))*y[:,None],.003)[0]; print('strap',round(l[-1],3),'m round',flush=True)
     return merge_mean(M,X)
 def sim_dress(pt,B,h=(.0095,.0050),log=''):
     t0=time.time(); o=pt.o; fabs=[ST]*3; gap=[.0030]*3; col=Collider(*B.samples(B.P,(.02,1.54))); M=build(pt,h[0]); x=dress_place(pt,M,B); x0=x
@@ -882,7 +891,7 @@ def sim_dress(pt,B,h=(.0095,.0050),log=''):
         """Rest lengths come from the body: tight across, long downwards where it is ruched, most at the side seams."""
         C=Cloth(M,x,fabs,gap,thick=thick); d=ref[C.ei[:,0]]-ref[C.ei[:,1]]; l=np.linalg.norm(d,axis=1); v=np.abs(d[:,1])/np.maximum(l,1e-9); uv=np.zeros((M.ng,2)); uv[M.g]=M.uv; st=np.zeros(M.ng,bool); st[M.g[M.pid==2]]=True; mid=uv[C.ei].mean(1); y=ref[C.ei].mean(1)[:,1]
         r=(o['ruche']-1)*(.45+.55*smooth(.2,1.,np.abs(mid[:,0])/D_W))*smooth(.52,.68,y if o['hem']<.4 else y+.2)*(1-smooth(1.20,1.27,y)); tight=.955+(.045*(1-smooth(.42,.56,y)) if o['hem']<.4 else 0); up=1+(tight-1); k=np.sqrt((v*(1+r))**2+(1-v*v)*up**2); k=np.where(y>1.24,.975,k); k=np.where(st[C.ei].any(1),.96,k); C.el=l*k
-        for c in ('neck','armL','armR'): q=M.curve[('front',c)]; C.w[M.g[q[(c=='neck')|(M.uv[q,1]>1.30)]]]=0      # the edges are cut to stay where they are (tape, boning): left free, the neckline slides off sideways
+        for c in (('front','neck'),('front','armL'),('front','armR'),('back','top')): C.w[M.g[M.curve[c]]]=0      # the edges are cut to stay where they are (tape, boning): left free, the neckline slides off sideways and the back curls away from the skin
         return C
     C=cloth(M,x,x0,.006); C.run(col,.12,dt=1/5000,drag=40,g=0,mu=.1,selfc=False); C.run(col,.35,dt=1/5000,drag=10,mu=.5); print(log,'coarse',C.M.ng,round(time.time()-t0),'s',flush=True)
     N=build(pt,h[1]); y=transfer(M,C.x,N); C=cloth(N,y,dress_place(pt,N,B),.0036); C.run(col,.08,dt=1/8000,drag=40,mu=.5); C.run(col,.40,dt=1/8000,drag=9,mu=.55); C.run(col,.10,dt=1/10000,drag=50,mu=.8); print(log,'hung',C.M.ng,round(time.time()-t0),'s, height',C.x[:,1].min().round(3),C.x[:,1].max().round(3),'speed',round(float(np.linalg.norm(C.v,axis=1).mean()),4),flush=True); return C.x

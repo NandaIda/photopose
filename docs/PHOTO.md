@@ -88,7 +88,7 @@ The code must run on the page when workers are not allowed. Paths come from `eng
 
 ## Body
 `engine.human.stature()` -> standing height in metres with the current sliders; `engine.human.setStature(metres)` moves the height slider; `engine.human.statureRange()` -> [min, max]. The interface shows feet and inches (5′ 10″).
-Body sliders (`meta.bodySliders`, -1..1): height, weight, muscle, figure (-1 feminine … 1 masculine; 0 suits either and is where a new person starts), bust, shoulders, chest, waist, hips, neckSize, arms, legs.
+Body sliders (`meta.bodySliders`, -1..1): height, weight, muscle, figure (-1 feminine … 1 masculine; 0 suits either and is where a new person starts), bust, shoulders, chest, waist, hips, neckSize, arms, legs, seat, seatHeight, hipLine.
 
 ## People made here (`src/people.js`)
 ```js
