@@ -3,7 +3,7 @@ import { h, icon, toast } from './dom.js';
 import { group, range, choice, toggle, color, action, fromControl, lampPad } from './widgets.js';
 import { actingTab } from './talk.js';
 import { createTattoo } from './tattoo.js';
-import { feet, spoken, parseHeight, heights, BUILDS, WORDS as BODY } from './body.js';
+import { feet, spoken, parseHeight, heights, BUILDS, SEATS, SEAT_WORDS, WORDS as BODY } from './body.js';
 const LOOK = ['Face', 'Body', 'Skin', 'Eyes', 'Hair', 'Clothes'], TOP = ['People', 'Look', 'Acting', 'Light']; // what somebody looks like has a row of its own, shown under Look
 export const TABS = TOP.flatMap(t => t === 'Look' ? LOOK : t);
 const FACE = { Head: { masculine: 'Masculine', faceWidth: 'Width', faceLength: 'Length', foreheadHeight: 'Forehead height', foreheadSlope: 'Forehead slope', cheekbones: 'Cheekbones', cheeks: 'Cheeks' }, Brow: { browHeight: 'Height', browRidge: 'Ridge' }, Eyes: { eyeSize: 'Size', eyeSpacing: 'Spacing', eyeTilt: 'Tilt' }, Nose: { noseLength: 'Length', noseWidth: 'Width', noseBridge: 'Bridge', noseTip: 'Tip', noseTurn: 'Turned up' }, Mouth: { mouthWidth: 'Width', upperLip: 'Upper lip', lowerLip: 'Lower lip', lipForward: 'Lips forward' }, 'Jaw and chin': { jawWidth: 'Jaw width', chinHeight: 'Chin height', chinWidth: 'Chin width', chinForward: 'Chin forward' }, Ears: { earSize: 'Size', earAngle: 'Stick out' } };
@@ -21,7 +21,7 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
   const BUILD = {
     Skin: () => { const L = auto('Skin'); if (tattoo) L.splice(1, 0, tattoo.build()); return L; },
     People: () => [app.people.build(), ...auto('People'), group('Behind the picture', [h('p.note', null, 'Watch the bare mesh turn into this person, layer by layer.'), action('How a person comes together', () => app.buildup(), { icon: 'play', className: 'wide' })])],
-    Face: () => [...sliders(E.human.meta.faceSliders, 'face', FACE), ...auto('Face')], Body: () => [builds(), ...sliders(E.human.meta.bodySliders, 'body', BODY), ...auto('Body')],
+    Face: () => [...sliders(E.human.meta.faceSliders, 'face', FACE), ...auto('Face')], Body: () => [builds(), ...sliders(E.human.meta.bodySliders.filter(n => !SEAT_WORDS[n]), 'body', BODY), seats(), ...auto('Body')],
     Acting: () => actingTab({ engine: E, store: S, app, auto: () => auto('Acting'), used, controls: ctl('Acting') }), Light: light, Clothes: () => { const g = [glasses(), earrings()], L = auto('Clothes'); L.splice(1, 0, ...g); return L.filter(Boolean); /* right after the top: these show in a portrait */ },
   };
   const tall = heights(E.human), INCH = .0254;
@@ -33,6 +33,12 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
   /** Starting points for the whole build; one step for undo. */
   function builds() {
     const has = E.human.meta.bodySliders, set = n => Object.entries(BUILDS[n]).filter(([k]) => has.includes(k)), is = n => set(n).every(([k, v]) => Math.abs(S.get('body:' + k) - v) < .006); return group('Start from', [choice(S, { name: 'Start from', options: Object.keys(BUILDS).map(n => ({ value: n, label: n })), get: () => Object.keys(BUILDS).find(is) ?? null, set: n => S.batch(Object.fromEntries(set(n).map(([k, v]) => ['body:' + k, v]))), cols: 3 })]);
+  }
+  /** The outline at the back: named shapes, then the three sliders behind them. */
+  function seats() {
+    const names = Object.keys(SEAT_WORDS).filter(n => E.human.meta.bodySliders.includes(n)); if (!names.length) return null; const is = n => names.every(k => Math.abs(S.get('body:' + k) - SEATS[n][k]) < .006);
+    const g = group('Seat and hip shape', [choice(S, { name: 'Seat and hip shape', options: Object.keys(SEATS).map(n => ({ value: n, label: n })), get: () => Object.keys(SEATS).find(is) ?? null, set: n => S.batch(Object.fromEntries(names.map(k => ['body:' + k, SEATS[n][k]]))), cols: 3 }), ...names.map(n => range(S, { key: 'body:' + n, label: SEAT_WORDS[n][0], hint: SEAT_WORDS[n][1], min: -1, max: 1, step: .01 }))]);
+    const sync = () => { for (const w of g.items) w.sync(); }; sync(); return { el: g.el, sync };
   }
   /** Drawn outlines to pick from; colour, size and tint show up once somebody wears a pair. */
   function glasses() {

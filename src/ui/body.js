@@ -31,4 +31,10 @@ export const BUILDS = {
   Broad: { weight: .25, muscle: .6, shoulders: 1, chest: .85, waist: .1, hips: .2, neckSize: .7, arms: .65, legs: .4 },
   Fuller: { weight: 1, muscle: -.1, shoulders: .1, chest: .35, waist: .7, hips: .8, neckSize: .3, arms: .5, legs: .6 },
 };
+/** Outlines from behind, for how skirts, trousers, lingerie and swimwear fall (tools/seat.py). They leave every other slider alone. */
+export const SEATS = {
+  Natural: { seat: 0, seatHeight: 0, hipLine: 0 }, Round: { seat: 1, seatHeight: 0, hipLine: 0 }, Shelf: { seat: 1, seatHeight: 1, hipLine: .25 }, Heart: { seat: 1, seatHeight: -1, hipLine: -1 },
+  Square: { seat: .35, seatHeight: -.4, hipLine: -.9 }, Inverted: { seat: 0, seatHeight: .8, hipLine: 1 }, Pancake: { seat: -1, seatHeight: 0, hipLine: 0 },
+};
+export const SEAT_WORDS = { seat: ['Seat', 'How far it stands out at the back'], seatHeight: ['Seat height', 'Where it is fullest: lower or higher'], hipLine: ['Hip line', 'Left: wider at the thighs. Right: wider at the upper hips'] };
 export const WORDS = { Build: { height: 'Height', figure: 'Figure', weight: 'Weight', muscle: 'Muscle' }, Torso: { shoulders: 'Shoulders', chest: 'Chest', bust: 'Bust', waist: 'Waist', hips: 'Hips' }, 'Neck, arms and legs': { neckSize: 'Neck', arms: 'Arms', legs: 'Legs' } };
