@@ -3,8 +3,9 @@ import { h, icon, toast } from './dom.js';
 import { group, range, choice, toggle, color, action, fromControl, lampPad } from './widgets.js';
 import { actingTab } from './talk.js';
 import { createTattoo } from './tattoo.js';
+import { POSES, KEYS as POSE, full, mirror } from '../acting/pose.js';
 import { feet, spoken, parseHeight, heights, BUILDS, SEATS, SEAT_WORDS, WORDS as BODY } from './body.js';
-const LOOK = ['Face', 'Body', 'Skin', 'Eyes', 'Hair', 'Clothes'], TOP = ['People', 'Look', 'Acting', 'Light']; // what somebody looks like has a row of its own, shown under Look
+const LOOK = ['Face', 'Body', 'Skin', 'Eyes', 'Hair', 'Clothes'], TOP = ['People', 'Look', 'Pose', 'Acting', 'Light']; // what somebody looks like has a row of its own, shown under Look
 export const TABS = TOP.flatMap(t => t === 'Look' ? LOOK : t);
 const FACE = { Head: { masculine: 'Masculine', faceWidth: 'Width', faceLength: 'Length', foreheadHeight: 'Forehead height', foreheadSlope: 'Forehead slope', cheekbones: 'Cheekbones', cheeks: 'Cheeks' }, Brow: { browHeight: 'Height', browRidge: 'Ridge' }, Eyes: { eyeSize: 'Size', eyeSpacing: 'Spacing', eyeTilt: 'Tilt' }, Nose: { noseLength: 'Length', noseWidth: 'Width', noseBridge: 'Bridge', noseTip: 'Tip', noseTurn: 'Turned up' }, Mouth: { mouthWidth: 'Width', upperLip: 'Upper lip', lowerLip: 'Lower lip', lipForward: 'Lips forward' }, 'Jaw and chin': { jawWidth: 'Jaw width', chinHeight: 'Chin height', chinWidth: 'Chin width', chinForward: 'Chin forward' }, Ears: { earSize: 'Size', earAngle: 'Stick out' } };
 const words = s => { s = s.replace(/([A-Z_])/g, ' $1').replace(/_/g, '').toLowerCase().trim(); return s[0].toUpperCase() + s.slice(1); };
@@ -22,6 +23,7 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
     Skin: () => { const L = auto('Skin'); if (tattoo) L.splice(1, 0, tattoo.build()); return L; },
     People: () => [app.people.build(), ...auto('People'), group('Behind the picture', [h('p.note', null, 'Watch the bare mesh turn into this person, layer by layer.'), action('How a person comes together', () => app.buildup(), { icon: 'play', className: 'wide' })])],
     Face: () => [...sliders(E.human.meta.faceSliders, 'face', FACE), ...auto('Face')], Body: () => [builds(), ...sliders(E.human.meta.bodySliders.filter(n => !SEAT_WORDS[n]), 'body', BODY), seats(), ...auto('Body')],
+    Pose: () => ctl('Pose').length ? [poses(), ...auto('Pose')] : [],
     Acting: () => actingTab({ engine: E, store: S, app, auto: () => auto('Acting'), used, controls: ctl('Acting') }), Light: light, Clothes: () => { const g = [glasses(), earrings()], L = auto('Clothes'); L.splice(1, 0, ...g); return L.filter(Boolean); /* right after the top: these show in a portrait */ },
   };
   const tall = heights(E.human), INCH = .0254;
@@ -29,6 +31,11 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
   function height() {
     let k = -1, lim; const limits = () => { const v = E.human.shapeVersion | 0; if (!lim || k !== v) { k = v; const [a, b] = tall.range(); lim = [Math.ceil(a / INCH - .01), Math.floor(b / INCH + .01)]; } return lim; }, key = 'body:height';
     return range(S, { key, label: 'Height', limits, step: 1, digits: 0, get: () => tall.get() / INCH, set: v => { S.mark(key); tall.set(v * INCH); S.emit(key); S.save(); }, isChanged: () => S.changed(key), reset: () => S.reset([key]), show: v => feet(v * INCH), spoken: v => spoken(v * INCH), read: t => parseHeight(t) / INCH, bad: 'Type a height such as 5′10″, 70 in or 178 cm.', outside: (a, b) => `Heights here go from ${feet(a * INCH)} to ${feet(b * INCH)}.`, hint: 'You can also type a height such as 5′10″ or 178 cm' });
+  }
+  /** Whole poses to start from; one step for undo. Whoever is seen from close by steps back into the picture. */
+  function poses() {
+    const now = () => Object.fromEntries(POSE.map(k => [k, S.get('pose.' + k)])), put = p => { S.batch(Object.fromEntries(Object.entries(p).map(([k, v]) => ['pose.' + k, v]))); if (rig.view === 'face') rig.setView('body'); }, same = (a, b) => POSE.every(k => Math.abs(a[k] - b[k]) < .006), names = Object.keys(POSES), all = names.map(n => full(POSES[n]));
+    return group('Start from', [choice(S, { name: 'Pose', options: names.map(n => ({ value: n, label: n })), get: () => { const p = now(), i = all.findIndex(q => same(p, q) || same(p, mirror(q))); return names[i] ?? null; }, set: n => put(full(POSES[n])), cols: 2 }), action('Mirror the pose', () => put(mirror(now())), { className: 'wide' })]);
   }
   /** Starting points for the whole build; one step for undo. */
   function builds() {
