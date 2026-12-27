@@ -120,6 +120,13 @@ def glass(mat, colour, ior, thin):
     t.links.new(mix.outputs[0], out.inputs[0])
 
 
+def nodes(m):
+    """The node tree of a new material or world. Since Blender 5 every one has it from the start."""
+    if bpy.app.version < (5, 0, 0):
+        m.use_nodes = True
+    return m.node_tree
+
+
 def dress(mats, extra):
     for m in mats:
         kind = m.get("photopose")
@@ -149,8 +156,7 @@ def dress(mats, extra):
 # ---------------------------------------------------------------- hair
 def hair_material(name, shine):
     m = bpy.data.materials.new("Hair " + name)
-    m.use_nodes = True
-    t = m.node_tree
+    t = nodes(m)
     t.nodes.clear()
     out, cycles, eevee, both = (t.nodes.new(n) for n in ("ShaderNodeOutputMaterial", "ShaderNodeBsdfHairPrincipled", "ShaderNodeOutputMaterial", "ShaderNodeBsdfPrincipled"))
     out.target, eevee.target = "CYCLES", "EEVEE"
@@ -210,8 +216,7 @@ def light(file, scene, where):
     env = float_image("Photopose light", rgbe(file.view(W["data"])[:w * h * 4], w, h, .5)[::-1])
     world = bpy.data.worlds.new("Photopose")
     scene.world = world
-    world.use_nodes = True
-    t = world.node_tree
+    t = nodes(world)
     t.nodes.clear()
     new, link = t.nodes.new, t.links.new
     out, seen, room, turn, at = new("ShaderNodeOutputWorld"), new("ShaderNodeTexEnvironment"), new("ShaderNodeBackground"), new("ShaderNodeMapping"), new("ShaderNodeTexCoord")
@@ -272,8 +277,7 @@ def room(file, where):
         im.alpha_mode = "CHANNEL_PACKED"
         im.pack()
     mat = bpy.data.materials.new("Room")
-    mat.use_nodes = True
-    t = mat.node_tree
+    t = nodes(mat)
     t.nodes.clear()
     new, link = t.nodes.new, t.links.new
     pic, split, join, glow, clear, mix, out = (new(x) for x in ("ShaderNodeTexImage", "ShaderNodeSeparateColor", "ShaderNodeCombineColor", "ShaderNodeEmission", "ShaderNodeBsdfTransparent", "ShaderNodeMixShader", "ShaderNodeOutputMaterial"))
@@ -312,10 +316,13 @@ def grade(file, scene):
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"
     scene.view_settings.exposure, scene.view_settings.gamma = 0, 1
-    fresh = hasattr(scene, "compositing_node_group")  # Blender 5
+    fresh = bpy.app.version >= (5, 0, 0)
     if fresh:
         t = bpy.data.node_groups.new("Photopose film", "CompositorNodeTree")
-        scene.compositing_node_group = t
+        if hasattr(scene, "compositor_effects"):  # 5.3
+            scene.compositor_effects.new("Film").node_group = t
+        else:
+            scene.compositing_node_group = t
         t.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
         out = t.nodes.new("NodeGroupOutput")
     else:
