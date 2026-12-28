@@ -22,8 +22,10 @@ const FS_OFFSET = BONES + `uniform sampler2D tX,tT,tSkin;uniform float uThick;ou
 void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec4 s=texelFetch(tSkin,t,0);vec3 x=texelFetch(tX,t,0).xyz;if(s.w>-999.)x+=s.xyz*clamp(s.w+uThick-dot(s.xyz,x),0.,.02);vec3 d=x-texelFetch(tT,t,0).xyz;float l=length(d);
  o=vec4(0);if(l<9.&&texelFetch(tBoneW,t,0).x>0.)o.xyz=inverse(mat3(bones(t)))*d*min(1.,.35/(l+1e-6));}`;
 
-/** The same as the body stands now. The garment takes this and not its own joints for it: where skin weights change quickly, as in the armpit, vertices side by side would turn one movement in different directions. */
-const FS_WAY = BONES + `uniform sampler2D tOff;out vec4 o;void main(){ivec2 t=ivec2(gl_FragCoord.xy);o=vec4(mat3(bones(t))*texelFetch(tOff,t,0).xyz,0);}`;
+/** The same as the body stands now. The garment takes this and not its own joints for it: where skin weights change quickly, as in the armpit, vertices side by side would turn one movement in different directions.
+ *  A hand that lies on the top was laid on the resting drape (acting/contact.js), so under it and a little round it the cloth goes back to that. uLeft, uRight: the middle of the hand, and how much the hand lies there. */
+const FS_WAY = BONES + `uniform sampler2D tOff;uniform vec4 uLeft,uRight;out vec4 o;float free(vec4 h,vec3 p){return 1.-h.w*(1.-smoothstep(.13,.22,distance(h.xyz,p)));}
+void main(){ivec2 t=ivec2(gl_FragCoord.xy);mat4 M=bones(t);vec3 p=(M*vec4(texelFetch(tRest,t,0).xyz,1.)).xyz;o=vec4(mat3(M)*texelFetch(tOff,t,0).xyz*free(uLeft,p)*free(uRight,p),0);}`;
 
 const WAKE = .025, STILL = .015, LINGER = 1.9;   // m/s of the fastest part of the body that wakes the cloth (a shift of weight does, breathing does not), and below which it may go to sleep after LINGER seconds
 /** Work per frame at full, reduced and least effort: longest step in seconds, most steps, rounds of the solver in each. While a limb moves farther than REACH in one step there are more of them, at any effort up to MOST: beyond the half thickness of an arm the sleeve would end up on its other side. */
@@ -122,5 +124,6 @@ export class Cloth {
   }
   /** Lets human.js skin the top once more, with what that pass needs to add the movement. */
   carry(draw) { if (this.on) try { draw(this._carried()); } catch (e) { this._fail(e); } }
-  _carried() { const c = this.tCarry, { way, off } = this.rt; fullscreen(this.gl, this.p.way, way, { ...this._uni(), tOff: off.tex[0] }, [0, 0, SW, this.rows]); return { tCarry: c, tOff: way.tex[0], uCarry: [c.y0, c.rows, this.amount] }; }
+  _palm(e) { const P = this.engine.acting?.pose, k = P?.held[e] || 0; if (!(k > 1e-3)) return [0, 0, 0, 0]; const { c, along } = P.contact._hand(e); return [...xform(this.h.J[e ? 15 : 11], c.map((x, i) => x + .035 * along[i])), k]; }
+  _carried() { const c = this.tCarry, { way, off } = this.rt; fullscreen(this.gl, this.p.way, way, { ...this._uni(), tOff: off.tex[0], uLeft: this._palm(0), uRight: this._palm(1) }, [0, 0, SW, this.rows]); return { tCarry: c, tOff: way.tex[0], uCarry: [c.y0, c.rows, this.amount] }; }
 }
