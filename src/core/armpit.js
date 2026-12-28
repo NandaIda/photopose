@@ -15,10 +15,16 @@ export class Armpit {
       const list = []; for (const [v, g] of far) { const z = T[v * 3 + 2] - T[c * 3 + 2], w = 1 - smooth(0, 1, Math.hypot(z / (WIDE * rad), Math.sqrt(Math.max(0, g * g - z * z)) / (LONG * rad))); if (w > .003) list.push([v, w]); } return { j, q, rad, c, list };
     });
   }
+  /** How far each hollow has come, 0..1. */
+  _up() {
+    const H = this.h, L = this.sides || this._find(), C = H.J[3]; return L.map(s => { if (!s) return 0; const p = j => Array.from(H.joints.subarray(j * 3, j * 3 + 3)), u = norm(sub(xform(H.J[s.j], p(s.j + 1)), xform(H.J[s.j], p(s.j)))), a = Math.acos(clamp(-(u[0] * C[4] + u[1] * C[5] + u[2] * C[6]), -1, 1)); return smooth(FROM, TO, a); });
+  }
+  /** What each vertex has to move at rest for that, as the skeleton stands now. */
+  hollow(up = this._up()) { const by = new Map(), C = this.h.J[3]; this.sides.forEach((s, e) => { if (s && up[e] > .005) { const size = s.rad * DEEP * up[e], to = norm([-s.q * (.85 * C[0]) + .5 * C[4], -s.q * (.85 * C[1]) + .5 * C[5], -s.q * (.85 * C[2]) + .5 * C[6]]); for (const [v, w] of s.list) by.set(v, this._rest(v, scale(to, size * w))); } }); return by; }
   /** After the skeleton has been set. */
   update() {
-    const H = this.h, L = this.sides || this._find(), C = H.J[3], up = L.map(s => { if (!s) return 0; const p = j => Array.from(H.joints.subarray(j * 3, j * 3 + 3)), u = norm(sub(xform(H.J[s.j], p(s.j + 1)), xform(H.J[s.j], p(s.j)))), a = Math.acos(clamp(-(u[0] * C[4] + u[1] * C[5] + u[2] * C[6]), -1, 1)); return smooth(FROM, TO, a); }), key = up.map(x => x.toFixed(2)).join() + H.shapeVersion; if (key === this.key) return; this.key = key;
-    const old = this.by; this.by = new Map(); let lo = 1e9, hi = -1; L.forEach((s, e) => { if (s && up[e] > .005) { const size = s.rad * DEEP * up[e], to = norm([-s.q * (.85 * C[0]) + .5 * C[4], -s.q * (.85 * C[1]) + .5 * C[5], -s.q * (.85 * C[2]) + .5 * C[6]]); for (const [v, w] of s.list) this.by.set(v, this._rest(v, scale(to, size * w))); } });
+    const H = this.h, up = this._up(), key = up.map(x => x.toFixed(2)).join() + H.shapeVersion; if (key === this.key) return; this.key = key;
+    const old = this.by; this.by = this.hollow(up); let lo = 1e9, hi = -1;
     const R = H.rest, set = (v, d) => { for (let c = 0; c < 3; c++) H.cur[v * 4 + c] = R[v * 3 + c] + (d ? d[c] : 0); if (v < lo) lo = v; if (v > hi) hi = v; }; for (const v of old.keys()) if (!this.by.has(v)) set(v); for (const [v, d] of this.by) set(v, d); if (hi >= 0) H.uploadRest(lo, hi - lo + 1);
   }
   /** What a vertex has to move at rest for its bones to take it by d. */

@@ -23,6 +23,8 @@ export class Body {
     const idle = calm * (1 - busy); for (const n of NAMES) { const [w, z] = CHANNELS[n], s = busy || held ? 1 : .42; /* into a pose as quickly as the pose itself, so that a hand does not settle on a body that still moves */ spring(this.s[n], (goal[n] || 0) + idle * (this.pose[n] || 0), w * s, z, dt); }
     const yaw = this.s.twist.x + turned; this.swing = yaw - this.yaw; this.yaw = yaw; const c = Math.cos(yaw), q = Math.sin(yaw); this.frame.set([c, 0, -q, 0, 0, 1, 0, 0, q, 0, c, 0, 0, 0, 0, 1]); return this;
   }
+  /** Where the channels will be when nobody asks for a move. idle: 0..1, how much idle life. */
+  goal(idle) { return Object.fromEntries(NAMES.map(n => [n, { x: idle * (this.pose[n] || 0), v: 0 }])); }
   get(n) { return this.s[n].x + (this.more[n] || 0) * (1 - this.busy); }
   /** Rotation of an upper arm. side: 1 left, -1 right; more: small extra swing [x, y, z]. */
   arm(side, more) { const L = side > 0 ? 'L' : 'R'; return both([0, 0, side * this.get('out' + L)], both([-this.get('fwd' + L), 0, 0], [more[0], more[1] + side * this.get('roll' + L), more[2]])); }

@@ -47,6 +47,7 @@ const frame = (u, n) => { u = norm(u); n = norm(sub(n, scale(u, dot(u, n)))); co
 /** From one turn to another, by the share k. */
 const between = (a, b, k) => k <= 0 ? a : k >= 1 ? b : both(axisOf(rot(scale(axisOf(mul(rot(b), flip(rot(a)))), k))), a);
 
+const bent = (u, f) => smooth(.14, .44, Math.acos(clamp(dot(u, f), -1, 1))); // how much of an elbow's own way to bend a bend shows, from upper arm to forearm: none when straight
 const ROUND = 8 * .13; // the straight line between two places on a round thigh or hip, this many metres thick (radius times 8), runs d * d / ROUND below its skin
 /** How far a hand has to be off the cloth it had pressed flat, which hangs loose right beside that place. */
 const slack = K => K.press ? 1.2 * K.press.slack + .02 * smooth(.005, .015, K.press.slack) : 0;
@@ -71,7 +72,7 @@ export class Pose {
     G.over = Math.max(0, ...SIDES.map(([s]) => { const a = Math.max(o['arm' + s], o['fore' + s], o['hair' + s] * 1.9); return -.36 - .28 * Math.cos(a) - .42 * Math.cos(a + o['elbow' + s]); })); return o;
   }
   /** How far the upper arm has to turn about itself (u) for the elbow to bend the way an elbow does, forwards from the arm as made: towards f. Not for a straight arm, whose bend has no direction. */
-  _hinge(flat, u, f) { const n = cross(u, f), l = len(n); if (l < 1e-3) return 0; const h = dir(flat, [-1, 0, 0]), a = norm(sub(h, scale(u, dot(h, u)))), b = scale(n, 1 / l); return Math.atan2(dot(cross(a, b), u), dot(a, b)) * smooth(.14, .44, Math.atan2(l, dot(u, f))); }
+  _hinge(flat, u, f, share = bent(u, f)) { const n = cross(u, f), l = len(n); if (l < 1e-3) return 0; const h = dir(flat, [-1, 0, 0]), a = norm(sub(h, scale(u, dot(h, u)))), b = scale(n, 1 / l); return Math.atan2(dot(cross(a, b), u), dot(a, b)) * share; }
   /** How the forearm and the hand turn on top of the bent elbow. */
   hand(e) { const [s] = SIDES[e], q = e ? -1 : 1, o = this.v, p = o['palm' + s] * q / 2; return { fore: p, hand: both([0, 0, -q * o['wrist' + s]], [0, p, 0]) }; }
   /** A place on the skin of this body that a hand can rest on: beside the waist, where the thigh begins, or on the thigh above the knee. */
@@ -113,20 +114,31 @@ export class Pose {
       H.lay.bare(() => { for (const n of need) this._ask(...n); }); p.set(was); for (let c = 0; c < 3; c++) H.root[c] = root[c]; this._set(this.raw); H._rig(true);
     } C.work();
   }
+  /** Has the clothes worked out for the pose somebody is on the way to (core/lay.js), as soon as it is known where the hands will lie: the skeleton is put there for a moment. stand(held): puts trunk and free arms into human.pose. */
+  ahead(P, stand) {
+    const H = this.h, C = this.contact, lay = H.lay; if (!lay.free) return; P = within(P, H.skirt.dress); const to = Object.fromEntries(KEYS.map(k => [k, si(unit(k), +P?.[k] || 0)])), key = lay._same() + KEYS.map(k => to[k]).join(); if (key !== this.wish) { this.wish = key; this.age = 0; } if (this.met === key) { const home = lay._same(); if (this.home !== home && lay.quiet > 1 && lay.holds) { this.home = home; this._there(Object.fromEntries(KEYS.map(k => [k, 0])), [], stand, true); } return; } /* with nothing else to do: for no pose at all, to which people always return */ if ((this.age += this.dt) < .1) return; /* not for every place of a slider that is dragged */
+    const L = SIDES.map(([s], e) => { const n = PLACES.find(p => to[p + s]); return n && C.slot(e, n); }); if (L.some(K => K && (K.place === 'hair' || !K.show || K.job || !K.key))) return; this.met = key; this._there(to, L, stand);
+  }
+  /** That for the values `to` and the places L of the hands. */
+  _there(to, L, stand, home) {
+    const H = this.h, C = this.contact, p = H.pose, was = p.slice(), root = [...H.root], I = H.jointIndex; p.fill(0); this._set(to); stand(KEYS.some(k => to[k]) ? 1 : 0); H._rig('ahead');
+    L.forEach((K, e) => { if (!K) return; const n = e ? 'right_' : 'left_', J = H.J[I[n + 'shoulder']], R = this._arm(e), from = xform(J, R.A), c = C.lie(K, this._bone(e, K.place)), { end, elbow, turn } = this._bow(e, K.place, from, c.at, R, H.J[0], K.show.turn); this._bones(J, R, from, elbow(turn), end, c.hand, K.show.share).forEach((b, i) => p.set(b, I[n + ['arm', 'elbow', 'hand'][i]] * 3)); });
+    if (L.some(K => K)) H._rig('ahead'); H.lay.ahead(L.filter(K => K).map(K => [K, 1]), L.flatMap((K, e) => K ? [[this.palm(e), 1]] : []), home); p.set(was); for (let c = 0; c < 3; c++) H.root[c] = root[c]; this._set(this.raw); H._rig(true);
+  }
   /** The middle of a hand as it stands now. */
   palm(e) { const { c, along } = this.contact._hand(e); return xform(this.h.J[e ? 15 : 11], c.map((x, i) => x + .035 * along[i])); }
   _ask(e, place, key, base) {
     const H = this.h, [s] = SIDES[e], R = this._arm(e), reach = R.l1 + R.l2, from = xform(H.J[H.jointIndex[(e ? 'right_' : 'left_') + 'shoulder']], R.A), P = H.J[0].slice(), T = this._bone(e, place), hair = place === 'hair', all = []; if (!hair) for (let i = 0; i <= MOST[place]; i++) all.push(this._aim(e, place, from, reach, i)); // as it stands now
-    this.contact.ask(e, place, key, base, { aim: i => hair ? this._crown(e) : all[i], arm: (r, K, where) => { if (!where && !MOST[place]) return 0; const b = this._bow(e, place, from, r.w, R, P); return where ? [b.elbow(b.turn), b.end, b.turn] : b.over; }, most: MOST[place], grip: this.to['grip' + s], T });
+    this.contact.ask(e, place, key, base, { aim: i => hair ? this._crown(e) : all[i], arm: (r, K, where) => { if (!where && !MOST[place]) return 0; const b = this._bow(e, place, from, r.w, R, P); if (!where) return b.over; const m = b.elbow(b.turn); return [m, b.end, b.turn, bent(norm(sub(m, from)), norm(sub(b.end, m)))]; }, most: MOST[place], grip: this.to['grip' + s], T });
   }
   /** Puts a hand on the knee, the thigh or the hip, or in the hair: turns for upper arm, forearm and hand, each against the bone before. J: matrix of the collarbone; now: what they would do otherwise, and do until a place has been found. The bends of the fingers are left in this.bends[e], and in this.held[e] how much of them counts.
       A hand that is to lie somewhere else waits a little off the place it has until the new one is found, and goes there directly. */
   rest(e, J, now) {
     const [s] = SIDES[e], C = this.contact, H = this.h, G = this.glides[e]; this.held[e] = 0; C.going[e] = false; for (const p of PLACES) C.slot(e, p).k = 0;
     const next = PLACES.find(p => p !== 'hair' && this.to[p + s]), N = next && C.slot(e, next), found = N?.show && N.key && (!N.job || G.K === N), v = clamp(PLACES.reduce((m, p) => p === 'hair' ? m : m + this.v[p + s], 0)); if (next && (!found || N.job)) C.going[e] = true;
-    if (v < 1e-3) G.K = G.place = G.free = G.bent = G.w = null; else { if (found && G.K !== N) { if (!G.K) { G.on = 0; G.place = null; } G.K = N; G.wait = 0; }
+    if (v < 1e-3) G.K = G.place = G.free = G.bent = G.w = G.share = null; else { if (found && G.K !== N) { if (!G.K) { G.on = 0; G.place = null; } G.K = N; G.wait = 0; }
       if (G.K) { const K = G.K, place = K.place, T = this._bone(e, place), lie = C.lie(K, T), waits = next && (!found || N.job && slack(K) > 0) /* the body leaves the loose cloth that was pressed for it, too */, far = !found && len(sub(lie.at, xform(J, this._arm(e).A))) > this._arm(e).reach * .97; G.wait = clamp((G.wait || 0) + (waits ? 1 : -1) * this.dt / .3); G.on = clamp(G.on + (waits && far ? -1 : 1) * this.dt / (waits ? .35 : .5)); if (G.on < 1) C.going[e] = true;
-        const k = v * smooth(0, 1, G.on), [hand, at, bend] = this._glide(e, place, K, lie, T); const off = (slack(K) + (found ? 0 : .01)) * smooth(0, 1, G.wait); if (waits) G.up = Math.max(G.up, off); else if (!G.k) G.up = Math.min(G.up, off); /* called back to where it was */ K.k = k * (G.k && G.high ? smooth(.3, .7, 1 - G.k) : 1 - smooth(0, 1, G.wait)); /* how far the cloth gives way to it: before it comes down, and no more once it is off */ now = this._put(e, J, now, K, k, hand, at, bend, G.up); if (waits && !G.on) G.K = G.place = G.free = G.bent = G.w = null; } }
+        const k = v * smooth(0, 1, G.on), [hand, at, bend] = this._glide(e, place, K, lie, T); const off = (slack(K) + (found ? 0 : .01)) * smooth(0, 1, G.wait); if (waits) G.up = Math.max(G.up, off); else if (!G.k) G.up = Math.min(G.up, off); /* called back to where it was */ K.k = k * (G.k && G.high ? smooth(.3, .7, 1 - G.k) : 1 - smooth(0, 1, G.wait)); /* how far the cloth gives way to it: before it comes down, and no more once it is off */ now = this._put(e, J, now, K, k, hand, at, bend, G.up); if (waits && !G.on) G.K = G.place = G.free = G.bent = G.w = G.share = null; } }
     const K = C.slot(e, 'hair'), x = clamp(this.v['hair' + s]); if (x < 1e-3) K.on = 0; else if (K.show && (K.on || !K.job)) { if (this.to['hair' + s] && K.on < 1) K.on = Math.min(1, K.on + this.dt / .5); const T = this._bone(e, 'hair'), c = C.lie(K, T); K.k = x * smooth(0, 1, K.on); now = this._put(e, J, now, K, K.k, c.hand, c.at, c.bend, 0); } if (this.to['hair' + s] && (K.on < 1 || K.job)) C.going[e] = true; return now;
   }
   /** The arm for a hand turned as `hand` with the wrist at `at`, by the share k of it; up: how far off that place. In between the wrist goes along a line in space, over what the straight line would run through; turning the joints by a share would take it anywhere. */
@@ -134,8 +146,12 @@ export class Pose {
     const place = K.place, hair = place === 'hair', C = this.contact, L = this._arm(e), { A, E, W } = L, P = this.h.J[0], from = xform(J, A), G = this.glides[e], b = this.bends[e], h = this.held[e]; C.now = K; for (let i = 0; i < 15; i++) b[i] = h ? b[i] + (bend[i] - b[i]) * k : bend[i]; this.held[e] = 1 - (1 - h) * (1 - k);
     const out = scale(dir(hand, C._hand(e).palm), -1), R0 = mul(rotOf(J), rot(now[0])), el0 = add(from, dir(R0, sub(E, A))), R1 = mul(R0, rot(now[1])), at0 = add(el0, dir(R1, sub(W, E))), part = k < 1 && !hair; let to = add(at, scale(out, up)); if (part) { const d = len(sub(to, at0)), over = slack(K) * smooth(0, .15, 1 - k) * smooth(0, .3, k) + Math.min(.06, d * d / ROUND) * 4 * k * (1 - k); to = add(add(at0, scale(sub(to, at0), k)), scale(out, over)); const R2 = mul(R1, rot(now[2])); hand = mul(rot(scale(axisOf(mul(hand, flip(R2))), k)), R2); }
     const { end, elbow, turned, turn } = this._bow(e, place, from, to, L, P, K.show.turn); /* the cloth has given way to that elbow and to no other */ if (!hair && G.bent !== place) { if (G.bent && G.el) G.w = turned(xform(P, G.el)); /* each place counts it from another side: the elbow stays where it is */ G.bent = place; } if (!hair) G.w = G.w == null || Math.abs(turn - G.w) < .004 ? turn : G.w + (turn - G.w) * (1 - Math.exp(-this.dt * 9)); if (!hair && G.w !== turn) C.going[e] = true; let w = hair ? 0 : G.w; if (part) { if (G.free == null) { const d = turned(el0) - w; G.free = clamp(d - 2 * Math.PI * Math.round(d / (2 * Math.PI)), -1.2, 1.2); } /* once, as an arm that is nearly straight has its elbow now here, now there */ w += G.free * (1 - k); } else if (!hair) G.free = null; const el = elbow(w); if (!hair) G.el = back(P, el);
-    const u = sub(el, from), f = sub(end, el), flat = swing(sub(E, A), u), upper = mul(rot(scale(norm(u), this._hinge(flat, norm(u), norm(f)))), flat); let fore = mul(swing(dir(upper, sub(W, E)), f), upper);
-    const ax = norm(f), t = axisOf(mul(hand, flip(fore))), x = 2 * Math.atan(Math.tan(clamp(len(t), 0, 3.1) / 2) * dot(norm(t), ax)); fore = mul(rot(scale(ax, x)), fore); /* all of the turn of the hand happens in the forearm, along its length (core/between.js) */ const R = [rotOf(J), upper, fore, hand], q = hair ? k : smooth(0, .35, k); /* how a free arm is turned about its own length is its own affair */ return now.map((b, i) => between(b, axisOf(mul(flip(R[i]), R[i + 1])), q));
+    const share = hair ? undefined : G.share = G.share == null || Math.abs(K.show.share - G.share) < .004 ? K.show.share : G.share + (K.show.share - G.share) * (1 - Math.exp(-this.dt * 9)) /* that of the place: with every breath the bend changes by two degrees, which rolled a nearly straight arm by twenty */, q = hair ? k : smooth(0, .35, k); /* how a free arm is turned about its own length is its own affair */ return this._bones(J, L, from, el, end, hand, share).map((b, i) => between(now[i], b, q));
+  }
+  /** The turns of arm, elbow and hand for an elbow at el and a wrist at end. J: the shoulder; hand: which way that points. */
+  _bones(J, { A, E, W }, from, el, end, hand, share) {
+    const u = sub(el, from), f = sub(end, el), flat = swing(sub(E, A), u), upper = mul(rot(scale(norm(u), this._hinge(flat, norm(u), norm(f), share))), flat); let fore = mul(swing(dir(upper, sub(W, E)), f), upper);
+    const ax = norm(f), t = axisOf(mul(hand, flip(fore))), x = 2 * Math.atan(Math.tan(clamp(len(t), 0, 3.1) / 2) * dot(norm(t), ax)); fore = mul(rot(scale(ax, x)), fore); /* all of the turn of the hand happens in the forearm, along its length (core/between.js) */ const R = [rotOf(J), upper, fore, hand]; return [0, 1, 2].map(i => axisOf(mul(flip(R[i]), R[i + 1])));
   }
 }
 /** The smallest rotation from one direction to another. */
