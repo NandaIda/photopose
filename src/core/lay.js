@@ -14,7 +14,7 @@ export function outer(H, g) {
 }
 
 export class Lay {
-  constructor(H) { this.h = H; this.known = []; this.want = null; this.k = 0; this.quiet = 0; this.shown = new Map(); this.busy = null; }
+  constructor(H) { this.h = H; this.known = []; this.want = null; this.k = 0; this.quiet = 0; this.shown = new Map(); this.flat = new Map(); /* what hands press */ this.busy = null; }
   /** The clothes it works on, from the skin outwards. */
   get worn() { const L = this.h.extras.filter(g => g.on !== false && g.still && !g.def.dress); return L.sort((a, b) => (a.def.kind === 'top') - (b.def.kind === 'top')); }
   _same() { return `${this.h.shapeVersion}/${this.h.extras.map(q => q.id + (q.on !== false) + q.off).join()}`; }
@@ -24,17 +24,23 @@ export class Lay {
   _apart(a, b) { let far = 0; for (let n = 0; n < TURNS.length; n++) { let t = 0; for (let k = n * 9; k < n * 9 + 9; k++) t += a[k] * b[k]; const w = Math.acos(Math.max(-1, Math.min(1, (t - 1) / 2))) * (TURNS[n] === 11 || TURNS[n] === 15 ? .4 : 1); if (w > far) far = w; } return far; }
   /** Called once the skeleton stands. dt: seconds since the last picture. */
   update(dt) {
-    const H = this.h, L = this.worn, key = this._same(); if (key !== this.key) { this.key = key; this.known = []; this.want = null; this.shown.clear(); this.last = null; this.k = 0; } if (!L.length) return;
+    const H = this.h, L = this.worn, key = this._same(); if (key !== this.key) { this.key = key; this.known = []; this.want = null; this.shown.clear(); this.how = null; this.last = null; this.k = 0; } if (!L.length) return;
     const now = this._turns(), v = this.last && dt > 1e-4 ? this._apart(now, this.last) / dt : 9; if (dt > 1e-4) { this.last = now; this.quiet = v < SLOW ? this.quiet + dt : 0; }
     let best = null, near = 9; for (const q of this.known) { const d = this._apart(now, q.turns); if (d < near) { near = d; best = q; } } if (best && best !== this.want && near < FAR[1]) this.want = best;
     this.near = near; const k = this.want === best && best ? 1 - smooth(...FAR, near) : 0; if (near > SAME && this.quiet > QUIET && !this.busy && !this.off && this._landed()) this._ask(now); this._show(L, k, this.now ? 1 : 1 - Math.exp(-dt * 9)); this.now = false;
   }
+  /** What hands press flat, for each garment, added up: they lie on cloth that has given way to them (acting/contact.js). A little ahead of the hand that comes down. */
+  _press() {
+    const C = this.h.hold?.contact, L = C ? Object.values(C.slots).filter(K => K.k > .01 && K.press?.worn === this.key) : [], how = L.map(K => K.press.id + '/' + Math.min(1, K.k * 1.6).toFixed(2)).join(); if (how === this.how) return; this.how = how; this.gliding = true; this.flat = new Map(); for (const K of L) for (const { g, d } of K.press.on) { let o = this.flat.get(g); if (!o) this.flat.set(g, o = new Float32Array(g.n * 3)); const k = Math.min(1, K.k * 1.6); for (let i = 0; i < d.length; i++) o[i] += d[i] * k; }
+  }
+  /** The turn of a vertex, blended from its bones J: nine numbers in B. */
+  turn(g, i, J, B) { let t = 0; for (let c = i * 4; c < i * 4 + 4; c++) t += g.boneWgt[c]; for (let c = i * 4; c < i * 4 + 4; c++) { const w = g.boneWgt[c] / t, m = J[g.boneIdx[c]]; if (w) for (let k = 0; k < 3; k++) for (let r = 0; r < 3; r++) B[i * 9 + k * 3 + r] += w * m[k * 4 + r]; } }
   /** No hand is still on its way to where it will lie. */
   _landed() { const C = this.h.hold?.contact; return !C || !C.going.some(x => x); }
   /** Moves what is shown towards k times the movement that belongs to this pose. */
   _show(L, k, rate) {
-    const want = this.want; if (this.done === want && Math.abs(k - this.k) < .003 && !this.gliding) return; this.k = k; let far = 0; for (const g of L) {
-      const to = want?.moves.get(g); let S = this.shown.get(g); if (!S) { if (!to) continue; this.shown.set(g, S = new Float32Array(g.n * 3)); } for (let i = 0; i < S.length; i++) { const d = (to ? to[i] * k : 0) - S[i], f = Math.abs(d * (1 - rate)); S[i] += f < 5e-5 ? d : d * rate; if (f > far) far = f; } this._write(g, S);
+    this._press(); const want = this.want; if (this.done === want && Math.abs(k - this.k) < .003 && !this.gliding) return; this.k = k; let far = 0; for (const g of L) {
+      const to = want?.moves.get(g), low = this.flat.get(g); let S = this.shown.get(g); if (!S) { if (!to && !low) continue; this.shown.set(g, S = new Float32Array(g.n * 3)); } for (let i = 0; i < S.length; i++) { const d = (to ? to[i] * k : 0) + (low ? low[i] : 0) - S[i], f = Math.abs(d * (1 - rate)); S[i] += f < 5e-5 ? d : d * rate; if (f > far) far = f; } this._write(g, S);
     } this.gliding = far >= 5e-5; this.done = want; this.version = (this.version | 0) + 1;
   }
   _write(g, S) { const H = this.h, R = H.rest, Q = g.still; for (let i = 0, o = g.off * 3, c = g.off * 4; i < g.n * 3; i += 3, o += 3, c += 4) { H.cur[c] = R[o] = Q[i] + S[i]; H.cur[c + 1] = R[o + 1] = Q[i + 1] + S[i + 1]; H.cur[c + 2] = R[o + 2] = Q[i + 2] + S[i + 2]; } H.uploadRest(g.off, g.n); }
@@ -58,7 +64,7 @@ export class Lay {
   _back(g, D, B) { const o = new Float32Array(g.n * 3); for (let i = 0; i < g.n; i++) { const q = i * 3, u = D[q], v = D[q + 1], t = D[q + 2]; if (!u && !v && !t) continue; const p = i * 9, a = B[p], e = B[p + 1], f = B[p + 2], b = B[p + 3], h = B[p + 4], k = B[p + 5], c = B[p + 6], l = B[p + 7], m = B[p + 8], d = a * (h * m - l * k) - b * (e * m - l * f) + c * (e * k - h * f), z = Math.abs(d) < .05 ? .05 : d; o[q] = (u * (h * m - l * k) - b * (v * m - l * t) + c * (v * k - h * t)) / z; o[q + 1] = (a * (v * m - l * t) - u * (e * m - l * f) + c * (e * t - v * f)) / z; o[q + 2] = (a * (h * t - v * k) - b * (e * t - v * f) + u * (e * k - h * f)) / z; } return o; }
   _job(L) {
     const H = this.h, M = this._body(), shoes = H.extras.find(q => q.on !== false && q.def?.kind === 'shoes'), n = shoes ? shoes.off + shoes.n : H.nBody, now = new Float32Array(n * 3), p = [0, 0, 0], body = M.map(([T, s]) => [T, s]); for (const v of this.used) now.set(H.posed(v, p), v * 3); if (shoes) { const F = [[], []]; for (const t of shoes.shell ||= outer(H, shoes)) F[shoes.base[t[0] * 3] > 0 ? 0 : 1].push(...t.map(v => v + shoes.off)); F.forEach((T, e) => { body.push([T, new Array(T.length / 3).fill(8 + e)]); for (const v of T) now.set(H.posed(v, p), v * 3); }); }
-    const bones = [], palms = this._palms(), layers = L.map(g => { const S = this._sheet(g), Y = new Float32Array(g.n * 3), B = new Float32Array(g.n * 9), stay = palms.length ? new Float32Array(g.n) : null; let top = -9; for (let i = 0; i < g.n; i++) { H.posed(g.off + i, p, g.still, i); Y.set(p, i * 3); top = Math.max(top, g.still[i * 3 + 1]); let t = 0, a = 0; for (let c = i * 4; c < i * 4 + 4; c++) t += g.boneWgt[c]; for (let c = i * 4; c < i * 4 + 4; c++) { const w = g.boneWgt[c] / t, m = H.J[g.boneIdx[c]]; if (!w) continue; if (isArm(g.boneIdx[c])) a += w; for (let k = 0; k < 3; k++) for (let r = 0; r < 3; r++) B[i * 9 + k * 3 + r] += w * m[k * 4 + r]; } if (stay) for (const [c, k] of palms) stay[i] = Math.max(stay[i], k * (1 - Math.min(1, a * 2)) * (1 - smooth(.12, .20, Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2])))); } bones.push(B); return { id: g.id, Q: g.still, Y, tri: S.tri, loose: S.loose, apart: S.apart, low: .55, collar: g.def.kind === 'top' ? 1.36 + H.lift : 0, top, stay }; });
+    const bones = [], palms = this._palms(), layers = L.map(g => { const S = this._sheet(g), low = this.flat.get(g), Q = low ? g.still.map((x, i) => x + low[i]) : g.still, Y = new Float32Array(g.n * 3), B = new Float32Array(g.n * 9), stay = palms.length ? new Float32Array(g.n) : null; let top = -9; for (let i = 0; i < g.n; i++) { H.posed(g.off + i, p, Q, i); Y.set(p, i * 3); top = Math.max(top, g.still[i * 3 + 1]); let t = 0, a = 0; for (let c = i * 4; c < i * 4 + 4; c++) { t += g.boneWgt[c]; if (isArm(g.boneIdx[c])) a += g.boneWgt[c]; } a /= t; this.turn(g, i, H.J, B); if (stay && low) stay[i] = smooth(.002, .008, Math.hypot(low[i * 3], low[i * 3 + 1], low[i * 3 + 2])); if (stay) for (const [c, k] of palms) stay[i] = Math.max(stay[i], k * (1 - Math.min(1, a * 2)) * (1 - smooth(.12, .20, Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2])))); } bones.push(B); return { id: g.id, Q: g.still, Y, tri: S.tri, loose: S.loose, apart: S.apart, low: .55, collar: g.def.kind === 'top' ? 1.36 + H.lift : 0, top, stay }; });
     return { body, rest: H.rest.slice(0, n * 3), now, layers, floor: H.legs.floor, same: this.key, bones };
   }
   /** The middle of each hand that lies on something, and how much it does: the cloth stays there as it was when the hand was laid on it. */
