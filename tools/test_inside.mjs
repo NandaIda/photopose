@@ -1,0 +1,12 @@
+// Checks what tells cloth in an arm from an arm under cloth, on a made-up arm and hem where the answer is known: node tools/test_inside.mjs
+import { lidded, cut, beneath } from './inside.mjs';
+const N = 24, L = 30, R = .03, V = [], T = []; for (let r = 0; r <= L; r++) for (let k = 0; k < N; k++) { const u = 2 * Math.PI * (k + .3) / N, s = r === 0 || r === L ? .6 : 1; V.push([R * s * Math.cos(u), R * s * Math.sin(u), .4 * r / L]); } for (let r = 0; r < L; r++) for (let k = 0; k < N; k++) { const a = r * N + k, b = r * N + (k + 1) % N; T.push([a, b, b + N], [a, b + N, a + N]); } // along z, open at both ends
+const limb = lidded(T, i => V[i]), part = k => k < T.length ? 'arm' : 'lid', sheet = (y, z0, z1, x = .1) => { const o = [], n = 10, at = (i, j) => [-x + 2 * x * i / n, y, z0 + (z1 - z0) * j / n]; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) o.push(at(i, j), at(i + 1, j + 1), at(i + 1, j), at(i, j), at(i, j + 1), at(i + 1, j + 1)); return o; }; // looks up (y)
+let bad = 0; const ok = (t, name, more = '') => { bad += !t; console.log(t ? 'ok   ' : 'WRONG', name, more); }, far = sheet(.07, 0, .4), deep = tri => { const c = cut(limb, tri, part).arm; return c ? +(c[0] * 1e3).toFixed(1) : 0; }, on = tri => V.filter(p => beneath(p, [0, 1, 0], tri)).length / V.length, turned = tri => { const o = []; for (let i = 0; i < tri.length; i += 3) o.push(tri[i], tri[i + 2], tri[i + 1]); return o; };
+for (const [name, more] of [['', []], [', another fold behind', turned(far)]]) {
+  const beside = sheet(.035, -.2, -.01).concat(more), over = sheet(.033, 0, .4).concat(more), through = sheet(.025, 0, .4).concat(more), under = sheet(-.034, 0, .4).concat(more);
+  ok(deep(beside) === 0 && on(beside) === 0, 'fingers below a hem' + name, `${deep(beside)} mm, ${on(beside).toFixed(2)} under`); ok(deep(over) === 0 && on(over) > .9, 'a hand slipped in under the cloth' + name, `${deep(over)} mm, ${on(over).toFixed(2)} under`);
+  ok(Math.abs(deep(through) - 5) < .6, 'cloth 5 mm in the arm' + name, `${deep(through)} mm`); ok(deep(under) === 0 && on(under) === 0, 'an arm on the cloth' + name, `${deep(under)} mm, ${on(under).toFixed(2)} under`);
+}
+{ const c = [Math.cos(.8), Math.sin(.8)], turn = p => [c[0] * p[2] + c[1] * p[0], p[1], c[1] * p[2] - c[0] * p[0]], W = V.map(turn), l = lidded(T, i => W[i]), d = cut(l, sheet(.025, 0, .4).map(turn), part).arm; ok(Math.abs(d[0] - .005) < 6e-4, 'the same, the arm along x', `${(d[0] * 1e3).toFixed(1)} mm`); }
+process.exit(bad ? 1 : 0);

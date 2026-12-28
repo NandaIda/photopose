@@ -22,3 +22,20 @@ export function solid(tri) {
 }
 /** Points spread over triangles, no further apart than `gap`: [x, y, z, triangle]. */
 export function* spread(tri, gap = .005) { for (let t = 0; t * 3 < tri.length; t++) { const [a, b, c] = [tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2]], n = Math.max(1, Math.ceil(Math.max(Math.hypot(...sub(b, a)), Math.hypot(...sub(c, b)), Math.hypot(...sub(a, c))) / gap)); for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) { const v = i / n, w = j / n, u = 1 - v - w; yield [a[0] * u + b[0] * v + c[0] * w, a[1] * u + b[1] * v + c[1] * w, a[2] * u + b[2] * v + c[2] * w, t]; } } }
+/** An arm cut out of the body and closed again, for solid(): every opening gets a lid. T: triangles of vertex numbers, at(i): where one stands. */
+export function lidded(T, at) {
+  const E = new Map(), up = new Map(), find = i => { while (up.get(i) !== i) i = up.get(i); return i; }, tri = T.flatMap(t => t.map(at)); for (const t of T) for (let c = 0; c < 3; c++) { const a = t[c], b = t[(c + 1) % 3], q = b + '/' + a; if (E.has(q)) E.delete(q); else E.set(a + '/' + b, [a, b]); } for (const [a, b] of E.values()) { for (const i of [a, b]) if (!up.has(i)) up.set(i, i); up.set(find(a), find(b)); }
+  const M = new Map(); for (const i of up.keys()) { const r = find(i), p = at(i), m = M.get(r) || [0, 0, 0, 0]; M.set(r, [m[0] + p[0], m[1] + p[1], m[2] + p[2], m[3] + 1]); } for (const [a, b] of E.values()) { const m = M.get(find(a)); tri.push(at(b), at(a), [m[0] / m[3], m[1] / m[3], m[2] / m[3]]); } return tri;
+}
+/** Cloth that runs through an arm: looked for in the cloth, not in the arm, so that neither a hem nor another fold nearby can be taken for it. limb: from lidded(), its first triangles as in T; part(k): which part of the arm triangle k belongs to. Returns { part: [depth, triangles of the cloth, where] }. */
+export function cut(limb, cloth, part) {
+  const lo = [0, 1, 2].map(c => limb.reduce((m, p) => Math.min(m, p[c]), 9)), hi = [0, 1, 2].map(c => limb.reduce((m, p) => Math.max(m, p[c]), -9)), near = []; for (let t = 0; t < cloth.length; t += 3) if ([0, 1, 2].every(c => Math.max(cloth[t][c], cloth[t + 1][c], cloth[t + 2][c]) > lo[c] && Math.min(cloth[t][c], cloth[t + 1][c], cloth[t + 2][c]) < hi[c])) near.push(cloth[t], cloth[t + 1], cloth[t + 2]);
+  const S = solid(limb), deep = new Map(), out = {}; for (const p of spread(near, .004)) { if (!S.has(p)) continue; const m = S.near(p); if (m && m[0] > .001 && m[0] > (deep.get(p[3])?.[0] || 0)) deep.set(p[3], [m[0], m[1], p.slice(0, 3)]); } for (const [d, k, p] of deep.values()) { const o = out[part(k)] ||= [0, 0, null]; o[1]++; if (d > o[0]) { o[0] = d; o[2] = p; } } return out;
+}
+/** Is there cloth further out that looks away from p, up to `far`? Then p is under it. n: away from what p lies on. */
+export function beneath([px, py, pz], [nx, ny, nz], cloth, far = .09) {
+  for (let t = 0; t < cloth.length; t += 3) { // written out: this is asked for every point of a hand
+    const [ax, ay, az] = cloth[t], b = cloth[t + 1], c = cloth[t + 2], ux = b[0] - ax, uy = b[1] - ay, uz = b[2] - az, vx = c[0] - ax, vy = c[1] - ay, vz = c[2] - az, mx = uy * vz - uz * vy, my = uz * vx - ux * vz, mz = ux * vy - uy * vx, k = mx * nx + my * ny + mz * nz; if (k <= 1e-12) continue;
+    const d = (mx * (ax - px) + my * (ay - py) + mz * (az - pz)) / k; if (d <= .001 || d >= far) continue; const qx = px + d * nx - ax, qy = py + d * ny - ay, qz = pz + d * nz - az, m = mx * mx + my * my + mz * mz, x = (mx * (qy * vz - qz * vy) + my * (qz * vx - qx * vz) + mz * (qx * vy - qy * vx)) / m, y = (mx * (uy * qz - uz * qy) + my * (uz * qx - ux * qz) + mz * (ux * qy - uy * qx)) / m; if (x >= 0 && y >= 0 && x + y <= 1) return true;
+  } return false;
+}

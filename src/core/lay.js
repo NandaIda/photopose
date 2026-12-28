@@ -5,7 +5,7 @@ import { startWorker } from '../photo/worker.js';
 import { isArm } from './joints.js';
 import { smooth, sub, dot, cross } from './math.js';
 const TURNS = [1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22]; // the joints whose turn against the hips counts: not the head and the toes
-const SAME = .05, FAR = [.09, .32], QUIET = .3, SLOW = .12, KEEP = 5; // radians: as good as the same pose; from where to where it fades; seconds of stillness before it is worked out, and what counts as still, in radians a second; poses that are remembered
+const SAME = .05, FAR = [.09, .32], QUIET = .3, SLOW = .12, KEEP = 5, AHEAD = 2.5; // radians: as good as the same pose; from where to where it fades; seconds of stillness before it is worked out, and what counts as still, in radians a second; poses that are remembered; how much sooner cloth gives way than a hand comes down, and how much later it swings back
 
 /** Triangles of the outer layer of a garment: those that look away from the skin it was fitted to. */
 export function outer(H, g) {
@@ -29,9 +29,9 @@ export class Lay {
     let best = null, near = 9; for (const q of this.known) { const d = this._apart(now, q.turns); if (d < near) { near = d; best = q; } } if (best && best !== this.want && near < FAR[1]) this.want = best;
     this.near = near; const k = this.want === best && best ? 1 - smooth(...FAR, near) : 0; if (near > SAME && this.quiet > QUIET && !this.busy && !this.off && this._landed()) this._ask(now); this._show(L, k, this.now ? 1 : 1 - Math.exp(-dt * 9)); this.now = false;
   }
-  /** What hands press flat, for each garment, added up: they lie on cloth that has given way to them (acting/contact.js). A little ahead of the hand that comes down. */
+  /** What hands press flat, for each garment; where two press the same cloth, what the one does that moves it further: they lie on cloth that has given way to them (acting/contact.js). A little ahead of the hand that comes down. */
   _press() {
-    const C = this.h.hold?.contact, L = C ? Object.values(C.slots).filter(K => K.k > .01 && K.press?.worn === this.key) : [], how = L.map(K => K.press.id + '/' + Math.min(1, K.k * 1.6).toFixed(2)).join(); if (how === this.how) return; this.how = how; this.gliding = true; this.flat = new Map(); for (const K of L) for (const { g, d } of K.press.on) { let o = this.flat.get(g); if (!o) this.flat.set(g, o = new Float32Array(g.n * 3)); const k = Math.min(1, K.k * 1.6); for (let i = 0; i < d.length; i++) o[i] += d[i] * k; }
+    const C = this.h.hold?.contact, L = C ? Object.values(C.slots).filter(K => K.k > .01 && K.press?.worn === this.key) : [], how = L.map(K => K.press.id + '/' + Math.min(1, K.k * AHEAD).toFixed(2)).join(); if (how === this.how) return; this.how = how; this.gliding = true; this.flat = new Map(); for (const K of L) for (const { g, d } of K.press.on) { let o = this.flat.get(g); if (!o) this.flat.set(g, o = new Float32Array(g.n * 3)); const k = Math.min(1, K.k * AHEAD); for (let i = 0; i < d.length; i += 3) { const x = d[i] * k, y = d[i + 1] * k, z = d[i + 2] * k; if (x * x + y * y + z * z > o[i] * o[i] + o[i + 1] * o[i + 1] + o[i + 2] * o[i + 2]) { o[i] = x; o[i + 1] = y; o[i + 2] = z; } } }
   }
   /** The turn of a vertex, blended from its bones J: nine numbers in B. */
   turn(g, i, J, B) { let t = 0; for (let c = i * 4; c < i * 4 + 4; c++) t += g.boneWgt[c]; for (let c = i * 4; c < i * 4 + 4; c++) { const w = g.boneWgt[c] / t, m = J[g.boneIdx[c]]; if (w) for (let k = 0; k < 3; k++) for (let r = 0; r < 3; r++) B[i * 9 + k * 3 + r] += w * m[k * 4 + r]; } }
