@@ -143,8 +143,8 @@ export class Human {
   /** What a shader needs to put a point at rest where the skeleton takes it, now or one frame ago. */
   bones(last) { return { uJ: last ? this.Jlast : this.Jflat, uSway: last ? this.swayLast : this.sway, uLegs: [.08, 1 / (this.joints[1] - .08)] }; }
   /** The pose of the hips comes from legs.js; `pose` and `root` of the hips are the small sway on top of it, which does not reach the feet. */
-  _rig(trial) {
-    const P = this.meta.parents, p = this.joints, G = this.legs; const L = new Float32Array(16); if (!trial) this.prevHead.set(this.head); G.solve(); this.skirt.fit();
+  _rig(trial, dt = 0) {
+    const P = this.meta.parents, p = this.joints, G = this.legs; const L = new Float32Array(16); if (!trial) this.prevHead.set(this.head); G.solve(); this.skirt.fit(dt, trial === 'ahead');
     for (let j = 0; j < 16; j++) { if (P[j] < 0) { rotAbout(this.pose.subarray(0, 3), xform(G.base, p), this.sway); for (let k = 0; k < 3; k++) this.sway[12 + k] += this.root[k]; mul(this.sway, G.base, this.J[0]); } else { rotAbout(this.pose.subarray(j * 3, j * 3 + 3), p.subarray(j * 3, j * 3 + 3), L); mul(this.J[P[j]], L, this.J[j]); } this.Jflat.set(this.J[j], j * 16); }
     G.J.forEach((m, k) => { this.J[FIRST + k].set(m); this.Jflat.set(m, (FIRST + k) * 16); }); follow(this.J, p); for (let j = ARM; j < COUNT; j++) this.Jflat.set(this.J[j], j * 16); if (!trial) this.head.set(this.J[5]);
   }
@@ -161,7 +161,7 @@ export class Human {
   }
   /** Call once per frame after changing expr / pose / sliders. dt: seconds since the last call. */
   update(dt = 0) {
-    if (this.dirtyShape) this.shape(); this._express(); this.Jlast.set(this.Jflat); this.swayLast.set(this.sway); this._rig(); this.armpit.update(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, ...this.bones(), uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };
+    if (this.dirtyShape) this.shape(); this._express(); this.Jlast.set(this.Jflat); this.swayLast.set(this.sway); this._rig(false, dt); this.armpit.update(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, ...this.bones(), uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };
     fullscreen(gl, this.pSkin, this.rtPos[this.flip], U, vp);
     if (this.first) { fullscreen(gl, this.pSkin, this.rtPos[this.flip ^ 1], U, vp); this.prevHead.set(this.head); this.Jlast.set(this.Jflat); this.swayLast.set(this.sway); this.first = false; }
     const c = this.cloth; if (c) { c.update(dt); c.carry(u => fullscreen(gl, this.pCloth, this.rtPos[this.flip], { ...U, ...u }, [0, c.tCarry.y0, W, c.tCarry.rows])); }

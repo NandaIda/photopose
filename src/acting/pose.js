@@ -35,6 +35,9 @@ export const POSES = {
 };
 export const full = p => Object.fromEntries(KEYS.map(k => [k, p[k] || 0]));
 
+/** A skirt cannot follow somebody all the way down: the knees come through. In a dress the hips go LOW centimetres down at most, with trunk and heels to match, and hands that would lie above the knees lie on the thighs. The settings stay as they are, for other clothes. */
+export const LOW = 12, within = (p, dress) => { if (!dress || !p) return p; const o = { ...p }, k = Math.min(1, LOW / Math.max(+p.down || 0, 1e-6)); if (k < 1) { for (const n of ['down', 'ahead', 'bend', 'tip', 'nod']) o[n] = (+p[n] || 0) * k; for (const [s] of SIDES) o['heel' + s] = (+p['heel' + s] || 0) * Math.sqrt(k); } for (const [s] of SIDES) if (+p['lap' + s]) { o['thigh' + s] = Math.max(+p['thigh' + s] || 0, +p['lap' + s]); o['lap' + s] = 0; } return o; };
+
 /** Axis and angle of a rotation matrix. */
 /** A point in the space of m. */
 const back = (m, p) => dir(flip(rotOf(m)), sub(p, [m[12], m[13], m[14]]));
@@ -50,7 +53,7 @@ export class Pose {
   constructor(H) { this.h = H; this.contact = new Contact(H); this.bends = [new Float32Array(15), new Float32Array(15)]; this.held = [0, 0]; this.s = Object.fromEntries(KEYS.map(k => [k, { x: 0, v: 0 }])); }
   /** Glides towards the settings. Gives the values now, in radians and metres. */
   update(dt, P) {
-    this.dt = dt; const o = this.raw ||= {}; for (const k of KEYS) { const u = unit(k), q = this.s[k], to = +P?.[k] || 0; let x = spring(q, to, 7, 1, dt); if (Math.abs(x - to) < (u ? .02 : .002) && Math.abs(q.v) < .5) { q.x = x = to; q.v = 0; } /* arrives, so that the shadows of the soles can be worked out */ o[k] = si(u, x); }
+    P = within(P, this.h.skirt.dress); this.dt = dt; const o = this.raw ||= {}; for (const k of KEYS) { const u = unit(k), q = this.s[k], to = +P?.[k] || 0; let x = spring(q, to, 7, 1, dt); if (Math.abs(x - to) < (u ? .02 : .002) && Math.abs(q.v) < .5) { q.x = x = to; q.v = 0; } /* arrives, so that the shadows of the soles can be worked out */ o[k] = si(u, x); }
     return this._set(o);
   }
   /** Puts hips, legs and collarbones where the values want them. */
@@ -92,12 +95,14 @@ export class Pose {
     const q = e ? -1 : 1, hair = place === 'hair', v = sub(to, from), d = clamp(len(v), Math.abs(l1 - l2) + .02, (l1 + l2) * .995), a = norm(v), x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)); let p = dir(P, hair ? [q, .1, .35] : place === 'lap' ? [q, -.35, -.2] : place === 'thigh' ? [q * .6, 0, -.8] : [q, .1, -.55]); p = norm(sub(p, scale(a, dot(a, p)))); // the way the elbow points
     const end = add(from, scale(a, d)), elbow = w => add(from, add(scale(a, x), scale(dir(rot(scale(a, w * q)), p), y))); let best = 1e9, over = 0, turn = 0; if (!hair) { const thick = this.contact.thick(e), o = [0, 0, 0, 0]; for (const w of [0, .2, -.2, .4, -.4, .65, -.65, .95, -.95]) { const m = elbow(w); let in_ = 0; for (const [i, t] of ALONG.entries()) if (in_ + Math.abs(w) * .004 < best - 1e-5 && /* already worse: no need to go on */ this.contact.now.surface.room(add(m, scale(sub(end, m), t)), P, o)) in_ = Math.max(in_, thick[i] - (place === 'lap' && t < .2 ? .012 : 0) /* a bent elbow is slimmer on the side of the body */ - o[0]); const bad = in_ + Math.abs(w) * .004; if (bad < best - 1e-5) { best = bad; turn = w; over = in_; } } } return { end, elbow, turn, over };
   }
-  /** Looks ahead: when somebody asks for another pose, other clothes or another body, the skeleton is put for a moment where it will stand in the end, and the hands that will lie on something begin to look for their place there (contact.js). P: the settings; calm: nothing moves any more. */
+  /** Looks ahead: when somebody asks for another pose, other clothes or another body, the skeleton is put for a moment where it will stand in the end, the skirt is worked out for it (core/skirt.js), and then the hands that will lie on something begin to look for their place there (contact.js). P: the settings; calm: nothing moves any more. */
   plan(P, calm) {
-    const H = this.h, C = this.contact, to = Object.fromEntries(KEYS.map(k => [k, si(unit(k), +P?.[k] || 0)])), wear = H.shapeVersion + '/' + H.nGeo + '/' + H.extras.map(g => g.id + g.on), body = [...Object.keys(TRUNK), ...KEYS.filter(k => /[LR]$/.test(k) && k.slice(0, -1) in LEG)].map(k => to[k]).join(), need = []; this.to = to;
-    for (const [e, [s]] of SIDES.entries()) for (const place of PLACES) { const K = C.slot(e, place); if (!to[place + s]) { K.job = K.key = null; continue; } const hair = place === 'hair', base = hair ? H.shapeVersion + '/' + H.mane?.id : wear, key = [base, hair || body, hair || to['shrug' + s], to['grip' + s]].join(), S = calm && !hair && !K.job && K.key === key ? C.trunk() : null; if (K.key !== key) need.push([e, place, key, base]); else if (S && K.S.some((x, i) => Math.abs(x - S[i]) > .02)) { if ((K.off = (K.off || 0) + this.dt) > .5) { K.off = 0; this._ask(e, place, key, base); } /* bent by something else than the pose, for more than a moment */ } else K.off = 0; }
-    if (need.length) {
-      const p = H.pose, was = p.slice(), root = [...H.root], I = H.jointIndex, put = (n, v) => p.set(v, I[n] * 3), o = this._set(to); p.fill(0); H.root.fill(0); for (const n of ['spine_1', 'spine_2', 'spine_3']) put(n, [o.bend / 3, o.twist / 3, -o.lean / 3]); put('left_shoulder', [0, 0, this.arms.liftL]); put('right_shoulder', [0, 0, -this.arms.liftR]); H._rig(true);
+    const H = this.h, C = this.contact, K = H.skirt; P = within(P, K.dress); const to = Object.fromEntries(KEYS.map(k => [k, si(unit(k), +P?.[k] || 0)])), wear = H.shapeVersion + '/' + H.nGeo + '/' + H.extras.map(g => g.id + g.on), body = [...Object.keys(TRUNK), ...KEYS.filter(k => /[LR]$/.test(k) && k.slice(0, -1) in LEG)].map(k => to[k]).join(), need = [], goal = wear + body; this.to = to;
+    // a slider that is dragged asks for another skirt in every picture: the first is worked out at once, the next only when nothing has changed for a moment
+    this.since = (this.since ?? 9) + this.dt; if (this.asked !== goal) { this.asked = goal; this.hurry = this.since < .25; this.since = 0; } const other = !!K.dress && K.mark !== goal, sew = other && (!this.hurry || this.since > .15 || K.now); K.due = other && !sew;
+    for (const [e, [s]] of SIDES.entries()) for (const place of PLACES) { const K = C.slot(e, place); if (!to[place + s]) { K.job = K.key = null; continue; } const hair = place === 'hair', base = hair ? H.shapeVersion + '/' + H.mane?.id : wear, key = [base, hair || body, hair || to['shrug' + s], to['grip' + s]].join(), S = calm && !hair && !K.job && K.key === key ? C.trunk() : null; if (K.key !== key) { if (hair || !sew && !H.skirt.wait) need.push([e, place, key, base]); /* on the skirt as it will be there */ } else if (S && K.S.some((x, i) => Math.abs(x - S[i]) > .02)) { if ((K.off = (K.off || 0) + this.dt) > .5) { K.off = 0; this._ask(e, place, key, base); } /* bent by something else than the pose, for more than a moment */ } else K.off = 0; }
+    if (need.length || sew) {
+      const p = H.pose, was = p.slice(), root = [...H.root], I = H.jointIndex, put = (n, v) => p.set(v, I[n] * 3), o = this._set(to); p.fill(0); H.root.fill(0); for (const n of ['spine_1', 'spine_2', 'spine_3']) put(n, [o.bend / 3, o.twist / 3, -o.lean / 3]); put('left_shoulder', [0, 0, this.arms.liftL]); put('right_shoulder', [0, 0, -this.arms.liftR]); H._rig('ahead'); if (sew) { K.sew(); K.mark = goal; }
       for (const n of need) this._ask(...n); p.set(was); for (let c = 0; c < 3; c++) H.root[c] = root[c]; this._set(this.raw); H._rig(true);
     } C.work();
   }

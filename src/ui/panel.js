@@ -3,7 +3,7 @@ import { h, icon, toast } from './dom.js';
 import { group, range, choice, toggle, color, action, fromControl, lampPad } from './widgets.js';
 import { actingTab } from './talk.js';
 import { createTattoo } from './tattoo.js';
-import { POSES, KEYS as POSE, full, mirror } from '../acting/pose.js';
+import { POSES, KEYS as POSE, LOW, full, mirror } from '../acting/pose.js';
 import { feet, spoken, parseHeight, heights, BUILDS, SEATS, SEAT_WORDS, BUSTS, BUST_WORDS, WORDS as BODY } from './body.js';
 const LOOK = ['Face', 'Body', 'Skin', 'Eyes', 'Hair', 'Clothes'], TOP = ['People', 'Look', 'Pose', 'Acting', 'Light']; // what somebody looks like has a row of its own, shown under Look
 export const TABS = TOP.flatMap(t => t === 'Look' ? LOOK : t);
@@ -34,8 +34,8 @@ export function createPanel({ engine: E, store: S, rig, quality, app }) {
   }
   /** Whole poses to start from; one step for undo. Whoever is seen from close by steps back into the picture. */
   function poses() {
-    const now = () => Object.fromEntries(POSE.map(k => [k, S.get('pose.' + k)])), put = p => { S.batch(Object.fromEntries(Object.entries(p).map(([k, v]) => ['pose.' + k, v]))); if (rig.view === 'face') rig.setView('body'); }, same = (a, b) => POSE.every(k => Math.abs(a[k] - b[k]) < .006), names = Object.keys(POSES), all = names.map(n => full(POSES[n]));
-    return group('Start from', [choice(S, { name: 'Pose', options: names.map(n => ({ value: n, label: n })), get: () => { const p = now(), i = all.findIndex(q => same(p, q) || same(p, mirror(q))); return names[i] ?? null; }, set: n => put(full(POSES[n])), cols: 2 }), action('Mirror the pose', () => put(mirror(now())), { className: 'wide' })]);
+    const now = () => Object.fromEntries(POSE.map(k => [k, S.get('pose.' + k)])), put = p => { S.batch(Object.fromEntries(Object.entries(p).map(([k, v]) => ['pose.' + k, v]))); if (rig.view === 'face') rig.setView('body'); }, same = (a, b) => POSE.every(k => Math.abs(a[k] - b[k]) < .006), names = Object.keys(POSES), all = names.map(n => full(POSES[n])), low = h('p.note', null, 'A skirt cannot follow all the way down, so in a dress the pose stops at a slight bend of the knees. In other clothes it goes down fully.');
+    return group('Start from', [choice(S, { name: 'Pose', options: names.map(n => ({ value: n, label: n })), get: () => { const p = now(), i = all.findIndex(q => same(p, q) || same(p, mirror(q))); return names[i] ?? null; }, set: n => put(full(POSES[n])), cols: 2 }), action('Mirror the pose', () => put(mirror(now())), { className: 'wide' }), { el: low, sync() { low.hidden = !(S.get('pose.down') > LOW && E.human.skirt.dress); } }]);
   }
   /** Starting points for the whole build; one step for undo. */
   function builds() {
