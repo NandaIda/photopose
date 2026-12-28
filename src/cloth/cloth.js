@@ -4,6 +4,7 @@
 import { Program, texture, target, fullscreen, freeTarget, freeTex, FULL_VS } from '../core/gl.js';
 import { clamp, smooth, xform } from '../core/math.js';
 import { STAND } from '../core/human.js';
+import { ARM } from '../core/joints.js';
 import { SW, loadSheet, carryTexture, restOf, skinOf, areas } from './sheet.js';
 import { Collider } from './collider.js';
 const { min, max, ceil, hypot } = Math;
@@ -23,9 +24,10 @@ void main(){ivec2 t=ivec2(gl_FragCoord.xy);vec4 s=texelFetch(tSkin,t,0);vec3 x=t
  o=vec4(0);if(l<9.&&texelFetch(tBoneW,t,0).x>0.)o.xyz=inverse(mat3(bones(t)))*d*min(1.,.35/(l+1e-6));}`;
 
 /** The same as the body stands now. The garment takes this and not its own joints for it: where skin weights change quickly, as in the armpit, vertices side by side would turn one movement in different directions.
- *  A hand that lies on the top was laid on the resting drape (acting/contact.js), so under it and a little round it the cloth goes back to that. uLeft, uRight: the middle of the hand, and how much the hand lies there. */
-const FS_WAY = BONES + `uniform sampler2D tOff;uniform vec4 uLeft,uRight;out vec4 o;float free(vec4 h,vec3 p){return 1.-h.w*(1.-smoothstep(.13,.22,distance(h.xyz,p)));}
-void main(){ivec2 t=ivec2(gl_FragCoord.xy);mat4 M=bones(t);vec3 p=(M*vec4(texelFetch(tRest,t,0).xyz,1.)).xyz;o=vec4(mat3(M)*texelFetch(tOff,t,0).xyz*free(uLeft,p)*free(uRight,p),0);}`;
+ *  A hand that lies on the top was laid on the resting drape (acting/contact.js), so under it and a little round it the cloth goes back to that; not the sleeves, whose cuff the arm has to push out of its way. uLeft, uRight: the middle of the hand, and how much the hand lies there. */
+const FS_WAY = BONES + `uniform sampler2D tOff;uniform vec4 uLeft,uRight;out vec4 o;float free(vec4 h,vec3 p,float k){return 1.-h.w*k*(1.-smoothstep(.13,.22,distance(h.xyz,p)));}
+void main(){ivec2 t=ivec2(gl_FragCoord.xy);mat4 M=bones(t);vec3 p=(M*vec4(texelFetch(tRest,t,0).xyz,1.)).xyz;uvec4 i=texelFetch(tBoneI,t,0);vec4 w=texelFetch(tBoneW,t,0);float k=1.;for(int c=0;c<4;c++)if(i[c]>8u&&i[c]!=12u&&(i[c]<16u||i[c]>=${ARM}u))k-=w[c];k=clamp(k,0.,1.);
+o=vec4(mat3(M)*texelFetch(tOff,t,0).xyz*free(uLeft,p,k)*free(uRight,p,k),0);}`;
 
 const WAKE = .025, STILL = .015, LINGER = 1.9;   // m/s of the fastest part of the body that wakes the cloth (a shift of weight does, breathing does not), and below which it may go to sleep after LINGER seconds
 /** Work per frame at full, reduced and least effort: longest step in seconds, most steps, rounds of the solver in each. While a limb moves farther than REACH in one step there are more of them, at any effort up to MOST: beyond the half thickness of an arm the sleeve would end up on its other side. */
