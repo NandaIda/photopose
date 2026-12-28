@@ -50,7 +50,7 @@ const between = (a, b, k) => k <= 0 ? a : k >= 1 ? b : both(axisOf(rot(scale(axi
 const unit = k => (PAIRS[/[LR]$/.test(k) ? k.slice(0, -1) : ''] || TRUNK[k] || HEAD[k])[3], si = (u, x) => Math.abs(x) < 1e-5 ? 0 : x * (u === 'cm' ? .01 : u === '°' ? DEG : 1), PLACES = ['lap', 'thigh', 'hip', 'hair'], MOST = { lap: 4, thigh: 9, hip: 0, hair: 0 };
 
 export class Pose {
-  constructor(H) { this.h = H; this.contact = new Contact(H); this.bends = [new Float32Array(15), new Float32Array(15)]; this.held = [0, 0]; this.s = Object.fromEntries(KEYS.map(k => [k, { x: 0, v: 0 }])); }
+  constructor(H) { this.h = H; H.hold = this; this.contact = new Contact(H); this.bends = [new Float32Array(15), new Float32Array(15)]; this.held = [0, 0]; this.s = Object.fromEntries(KEYS.map(k => [k, { x: 0, v: 0 }])); }
   /** Glides towards the settings. Gives the values now, in radians and metres. */
   update(dt, P) {
     P = within(P, this.h.skirt.dress); this.dt = dt; const o = this.raw ||= {}; for (const k of KEYS) { const u = unit(k), q = this.s[k], to = +P?.[k] || 0; let x = spring(q, to, 7, 1, dt); if (Math.abs(x - to) < (u ? .02 : .002) && Math.abs(q.v) < .5) { q.x = x = to; q.v = 0; } /* arrives, so that the shadows of the soles can be worked out */ o[k] = si(u, x); }
@@ -103,9 +103,11 @@ export class Pose {
     for (const [e, [s]] of SIDES.entries()) for (const place of PLACES) { const K = C.slot(e, place); if (!to[place + s]) { K.job = K.key = null; continue; } const hair = place === 'hair', base = hair ? H.shapeVersion + '/' + H.mane?.id : wear, key = [base, hair || body, hair || to['shrug' + s], to['grip' + s]].join(), S = there && !hair && !K.job && K.key === key ? C.trunk() : null; if (K.key !== key) { if (hair || !sew && !H.skirt.wait) need.push([e, place, key, base]); /* on the skirt as it will be there */ } else if (S && K.S.some((x, i) => Math.abs(x - S[i]) > .02)) { if ((K.off = (K.off || 0) + this.dt) > .5) { K.off = 0; this._ask(e, place, key, base); } /* bent by something else than the pose, for more than a moment */ } else K.off = 0; }
     if (need.length || sew) {
       const p = H.pose, was = p.slice(), root = [...H.root], I = H.jointIndex, put = (n, v) => p.set(v, I[n] * 3), o = this._set(to); p.fill(0); H.root.fill(0); for (const n of ['spine_1', 'spine_2', 'spine_3']) put(n, [o.bend / 3, o.twist / 3, -o.lean / 3]); put('left_shoulder', [0, 0, this.arms.liftL]); put('right_shoulder', [0, 0, -this.arms.liftR]); H._rig('ahead'); if (sew) { K.sew(); K.mark = goal; }
-      for (const n of need) this._ask(...n); p.set(was); for (let c = 0; c < 3; c++) H.root[c] = root[c]; this._set(this.raw); H._rig(true);
+      H.lay.bare(() => { for (const n of need) this._ask(...n); }); p.set(was); for (let c = 0; c < 3; c++) H.root[c] = root[c]; this._set(this.raw); H._rig(true);
     } C.work();
   }
+  /** The middle of a hand as it stands now. */
+  palm(e) { const { c, along } = this.contact._hand(e); return xform(this.h.J[e ? 15 : 11], c.map((x, i) => x + .035 * along[i])); }
   _ask(e, place, key, base) {
     const H = this.h, [s] = SIDES[e], R = this._arm(e), reach = R.l1 + R.l2, from = xform(H.J[H.jointIndex[(e ? 'right_' : 'left_') + 'shoulder']], R.A), P = H.J[0].slice(), T = this._bone(e, place), hair = place === 'hair', all = []; if (!hair) for (let i = 0; i <= MOST[place]; i++) all.push(this._aim(e, place, from, reach, i)); // as it stands now
     this.contact.ask(e, place, key, base, { aim: i => hair ? this._crown(e) : all[i], arm: r => MOST[place] ? this._bow(e, place, from, r.w, R, P).over : 0, most: MOST[place], grip: this.to['grip' + s], T });

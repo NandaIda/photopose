@@ -75,8 +75,8 @@ export class Cloth {
   /** A new shape: rest shape of the sheet, contact distances. Done while nothing moves, in two frames, because each half takes a few hundredths of a second. */
   _shape() {
     if (this.half) { this.nedo.setSheet(this.half); this.half = null; this.stale = false; return; }
-    const { gl, h, sheet, top } = this, x = restOf(sheet, h.rest, top.off), hold = this._hold(x), grip = hold.map(h => { const k = FREE * (FIRM / FREE) ** h; return h > .97 ? 1 : k / (k + HOLD * HOLD); }), d = new Float32Array(SW * SW * 4); for (let i = 0; i < sheet.n; i++) { d[i * 4] = x[i * 3]; d[i * 4 + 1] = x[i * 3 + 1]; d[i * 4 + 2] = x[i * 3 + 2]; d[i * 4 + 3] = grip[i]; }
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SW, SW, gl.RGBA, gl.FLOAT, d); this.collider.setShape(sheet, top, x, this.low);
+    const { gl, h, sheet, top } = this, x = restOf(sheet, top.still, 0), hold = this._hold(x), grip = hold.map(h => { const k = FREE * (FIRM / FREE) ** h; return h > .97 ? 1 : k / (k + HOLD * HOLD); }), d = this.atRest = new Float32Array(SW * SW * 4); for (let i = 0; i < sheet.n; i++) { d[i * 4] = x[i * 3]; d[i * 4 + 1] = x[i * 3 + 1]; d[i * 4 + 2] = x[i * 3 + 2]; d[i * 4 + 3] = grip[i]; }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SW, SW, gl.RGBA, gl.FLOAT, d); this.laid = null; this.collider.setShape(sheet, top, x, this.low);
     const A = areas(sheet, x); this.half = { n: sheet.n, tri: sheet.tri, rest: x, mass: A.map((a, i) => a * FABRIC[this.fabric][0] * (sheet.bend[i] > 3.5 ? 2 : 1)), bend: sheet.bend, hold: grip };
   }
   /** 0 = moves freely … 1 = goes with the skeleton. Cloth under long hair is held as well: the strands lie on the resting drape. */
@@ -96,6 +96,10 @@ export class Cloth {
   /** Back to the resting drape: at once, or in a quarter of a second where it would be seen. */
   rest() { if (this.on) this.state = 'ready'; this.amount = 1; }
   _leave() { if (this.on) this.state = 'leaving'; }
+  /** The clothes have been worked out for the pose somebody stands still in (core/lay.js): folds that were left over from moving make way for that. */
+  settle() { if (this.state === 'asleep') this._leave(); }
+  /** Where the clothes lie on the body now is where the moving ones come back to; lengths and folds stay those they were made with. */
+  _home() { const L = this.h.lay; if (this.laid === L.version) return; this.laid = L.version; const { gl, sheet } = this, x = restOf(sheet, this.h.rest, this.top.off), d = this.atRest; for (let i = 0; i < sheet.n; i++) for (let k = 0; k < 3; k++) d[i * 4 + k] = x[i * 3 + k]; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tRest.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SW, SW, gl.RGBA, gl.FLOAT, d); }
 
   /** How fast the fastest part of trunk and arms has moved since the last frame, in metres. */
   _travel() {
@@ -109,7 +113,7 @@ export class Cloth {
     if (dt < 2e-3) return; this.quiet = (this.quiet || 0) + dt; if (d > max(.04, 5 * dt)) { this.rest(); return; } // jumped
     if (dt > .15 || d > REACH * MOST) { this._leave(); return; } // too far for one frame to follow
     if (this.state === 'leaving') return; if (this.stale) { if (this.quiet > .4 || d / dt > WAKE) this._shape(); if (this.stale) return; }
-    const v = d / dt; if (!this.awake) { if (v > WAKE) this._wake(); else return; } this.calm = v > STILL ? 0 : this.calm + dt; if (this.calm > LINGER) { this.state = 'asleep'; return; } this._run(dt, d);
+    const v = d / dt; if (!this.awake) { if (v > WAKE) { this._home(); this._wake(); } else return; } this.calm = v > STILL ? 0 : this.calm + dt; if (this.calm > LINGER) { this.state = 'asleep'; if (h.lay.holds) this._leave(); return; } this._home(); this._run(dt, d);
   }
   _uni() { return { tRest: this.tRest, tBoneI: this.tBoneI, tBoneW: this.tBoneW, ...this.h.bones() }; }
   /** Starts from the folds it fell asleep with. */
@@ -126,6 +130,6 @@ export class Cloth {
   }
   /** Lets human.js skin the top once more, with what that pass needs to add the movement. */
   carry(draw) { if (this.on) try { draw(this._carried()); } catch (e) { this._fail(e); } }
-  _palm(e) { const P = this.engine.acting?.pose, k = P?.held[e] || 0; if (!(k > 1e-3)) return [0, 0, 0, 0]; const { c, along } = P.contact._hand(e); return [...xform(this.h.J[e ? 15 : 11], c.map((x, i) => x + .035 * along[i])), k]; }
+  _palm(e) { const P = this.h.hold, k = P?.held[e] || 0; return k > 1e-3 ? [...P.palm(e), k] : [0, 0, 0, 0]; }
   _carried() { const c = this.tCarry, { way, off } = this.rt; fullscreen(this.gl, this.p.way, way, { ...this._uni(), tOff: off.tex[0], uLeft: this._palm(0), uRight: this._palm(1) }, [0, 0, SW, this.rows]); return { tCarry: c, tOff: way.tex[0], uCarry: [c.y0, c.rows, this.amount] }; }
 }

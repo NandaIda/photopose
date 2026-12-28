@@ -7,6 +7,7 @@
 // the legs stand still. Both are places in the pose. What is shown is taken back through each vertex's own bones and written to human.rest, so that drawing, touching, checking and export all see the same skirt and need to know nothing of it.
 import { isLeg } from './joints.js';
 import { startWorker } from '../photo/worker.js';
+import { outer } from './lay.js';
 import { smooth, clamp, sub, dot, cross, scale, xform, rotAbout } from './math.js';
 const STEP = .015, SLOPE = .35, STEEP = 1.3, PAD = .006, ROWS = 84, RAYS = 96, TAU = Math.PI * 2, C = Float64Array.from({ length: RAYS }, (_, k) => Math.cos(k / RAYS * TAU)), S = Float64Array.from({ length: RAYS }, (_, k) => Math.sin(k / RAYS * TAU)), SD = Math.sin(TAU / RAYS), wrap = k => (k + RAYS * 2) % RAYS;
 const middle = (A, o = 0) => [(A[o] - A[o + RAYS / 2]) / 2, (A[o + RAYS / 4] - A[o + RAYS * 3 / 4]) / 2];
@@ -80,9 +81,8 @@ export class Skirt {
   /** Triangles of trunk and legs (once as a whole, once each leg, which may touch the other one), of the shoes and of the outer layer of the dress. A part is negative where it is cut open. */
   _mesh(g) {
     const H = this.h, a = H.a, T = H.template, shoe = H.extras.find(q => q.on !== false && q.def?.kind === 'shoes'); if (this.mesh?.g === g && this.mesh.shoe === shoe) return this.mesh; const body = [], part = [], add = (t, p) => { body.push(...t); part.push(p); }, arm = v => { let w = 0; for (let c = v * 4; c < v * 4 + 4; c++) if (a.skinIdx[c] >= 8 && a.skinIdx[c] <= 15) w += a.skinWgt[c]; return w > 20; };
-    const outer = x => { const L = [], out = i => [0, 1, 2].map(k => { let u = 0; for (let c = 0; c < 4; c++) u += x.bindWgt[i * 4 + c] * T[x.bindIdx[i * 4 + c] * 3 + k]; return x.base[i * 3 + k] - u; }), at = i => [x.base[i * 3], x.base[i * 3 + 1], x.base[i * 3 + 2]]; for (let i = 0; i < x.idx.length; i += 3) { const t = [0, 1, 2].map(c => x.rGeo[x.idx[i + c]]); if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2]) continue; const n = cross(sub(at(t[1]), at(t[0])), sub(at(t[2]), at(t[0]))); if (t.reduce((s, v) => s + dot(n, out(v)), 0) > 0) L.push(t); } return L; };
-    for (let i = 0, I = a.idx_skinBody; i < I.length; i += 3) { const t = [a.rGeo[I[i]], a.rGeo[I[i + 1]], a.rGeo[I[i + 2]]], [x, y] = [T[t[0] * 3], T[t[0] * 3 + 1]]; if (y > 1.4 || t[0] === t[1] || t[1] === t[2] || t[0] === t[2] || t.some(arm)) continue; add(t, 5); if (y < .8) add(t, (y > .76 ? -1 : 1) * (x > 0 ? 1 : 2)); } if (shoe) for (const t of outer(shoe)) add(t.map(v => v + shoe.off), shoe.base[t[0] * 3] > 0 ? 8 : 9 /* wrapped (cloth/drape.js) */);
-    return this.mesh = { g, shoe, body, part, dress: Uint32Array.from(outer(g).flat()) };
+    for (let i = 0, I = a.idx_skinBody; i < I.length; i += 3) { const t = [a.rGeo[I[i]], a.rGeo[I[i + 1]], a.rGeo[I[i + 2]]], [x, y] = [T[t[0] * 3], T[t[0] * 3 + 1]]; if (y > 1.4 || t[0] === t[1] || t[1] === t[2] || t[0] === t[2] || t.some(arm)) continue; add(t, 5); if (y < .8) add(t, (y > .76 ? -1 : 1) * (x > 0 ? 1 : 2)); } if (shoe) for (const t of outer(H, shoe)) add(t.map(v => v + shoe.off), shoe.base[t[0] * 3] > 0 ? 8 : 9 /* wrapped (cloth/drape.js) */);
+    return this.mesh = { g, shoe, body, part, dress: Uint32Array.from(outer(H, g).flat()) };
   }
   /** Puts the dress where the outlines want it, moved by `off`: every place is taken back through the blended bones of its vertex. */
   _write(g, { Y, w, B }, off) {

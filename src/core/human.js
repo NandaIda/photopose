@@ -7,6 +7,7 @@ import { Legs } from './legs.js';
 import { follow } from './between.js';
 import { Armpit } from './armpit.js';
 import { Skirt } from './skirt.js';
+import { Lay } from './lay.js';
 export const W = 512;                       // width of all per-vertex textures; texel of vertex i = (i & 511, i >> 9)
 const T = { float32: Float32Array, uint32: Uint32Array, int16: Int16Array, uint16: Uint16Array, uint8: Uint8Array, int8: Int8Array };
 export function unpack(meta, buf) {
@@ -54,7 +55,7 @@ export class Human {
     this.pNrm = new Program(gl, 'normals', FULL_VS, FS_NRM);
     place(a.joints); const own = split(this.nBody, a.base, a.skinIdx, a.skinWgt, 'skin'); this.boneIdx = own.idx; this.boneWgt = own.wgt; /* with the legs; a.skinIdx keeps the model's own joints, by which others tell arms from trunk */ this._static(0, this.nGeo, own.idx, own.wgt, a.ring);
     if (a.curlIdx) { const c = a.curlDelta, k = m.arrays.curlDelta.scale; this.curlScale = k; for (let i = 0; i < a.curlIdx.length; i++) { const q = o => Math.round(c[i * 3 + o] / k) + 128; this.cur[a.curlIdx[i] * 4 + 3] = q(0) + 256 * q(1) + 65536 * q(2); } }   // three bytes in the spare channel of the rest texture
-    this.J = Array.from({ length: COUNT }, ident); this.Jflat = new Float32Array(COUNT * 16); this.Jlast = new Float32Array(COUNT * 16); this.sway = ident(); this.swayLast = ident(); this.legs = new Legs(this); this.skirt = new Skirt(this); this.head = ident(); this.prevHead = ident();
+    this.J = Array.from({ length: COUNT }, ident); this.Jflat = new Float32Array(COUNT * 16); this.Jlast = new Float32Array(COUNT * 16); this.sway = ident(); this.swayLast = ident(); this.legs = new Legs(this); this.skirt = new Skirt(this); this.lay = new Lay(this); this.hold = null; /* the pose, once acting/pose.js runs: where hands lie */ this.head = ident(); this.prevHead = ident();
     this._vao(); this.dirtyShape = true; this.first = true;
   }
   /** Uploads skinning and, if given, ring data for vertices [off, off+n). */
@@ -120,7 +121,7 @@ export class Human {
     for (const g of this.extras) {           // garments follow the body's shape change; left alone when nothing they lie on has moved, e.g. while a face slider is dragged
       const U = g.near ||= Uint16Array.from(new Set(g.bindIdx)), seen = g.seen ||= new Float32Array(U.length * 3).fill(9); let far = false; for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) if (Math.abs(rest[U[i] * 3 + k] - seen[i * 3 + k]) > 4e-5) far = true; if (!far) { if (g.still) rest.set(g.still, g.off * 3); continue; } for (let i = 0; i < U.length; i++) for (let k = 0; k < 3; k++) seen[i * 3 + k] = rest[U[i] * 3 + k];
       for (let i = 0; i < g.n; i++) for (let k = 0; k < 3; k++) { let d = 0; for (let c = 0; c < 4; c++) { const b = g.bindIdx[i * 4 + c] * 3 + k; d += g.bindWgt[i * 4 + c] * (rest[b] - this.template[b]); } rest[(g.off + i) * 3 + k] = g.base[i * 3 + k] + d; }
-      g.afterShape?.(this, g); if (g.def?.dress) g.still = rest.slice(g.off * 3, (g.off + g.n) * 3); // before skirt.js lays it round the legs
+      g.afterShape?.(this, g); if (g.def?.kind !== 'shoes') g.still = rest.slice(g.off * 3, (g.off + g.n) * 3); // before skirt.js lays it round the legs, and lay.js on the body
     }
     add(true);                               // the hollow between the breasts and the cleft of the seat: cloth spans them, so the clothes were fitted without them
     for (let i = 0; i < this.nGeo; i++) { this.cur[i * 4] = rest[i * 3]; this.cur[i * 4 + 1] = rest[i * 3 + 1]; this.cur[i * 4 + 2] = rest[i * 3 + 2]; }
@@ -153,15 +154,15 @@ export class Human {
     const out = [], T = this.template, near = (y, x) => y < .45 && Math.abs(x) < .3; const add = (i, x) => { const p = this.posed(i, [0, 0, 0]); p.push(x > 0 ? 1 : -1, i); out.push(p); }; const shoes = this.extras.some(g => g.on !== false && g.def?.kind === 'shoes');
     if (!shoes) for (let i = this.nHead; i < this.nBody; i++) if (near(T[i * 3 + 1], T[i * 3])) add(i, T[i * 3]); for (const g of this.extras) if (g.on !== false && g.def?.kind !== 'top' || g.def?.dress) for (let i = 0; i < g.n; i++) if (near(g.base[i * 3 + 1], g.base[i * 3])) add(g.off + i, g.base[i * 3]); return out;
   }
-  /** Where the skeleton takes a geometry vertex now, without expression and moving cloth. */
-  posed(i, o = [0, 0, 0]) {
-    let I = this.boneIdx, V = this.boneWgt, k = i * 4; if (i >= this.nBody) { const g = this.extras.find(q => i < q.off + q.n); I = g.boneIdx; V = g.boneWgt; k = (i - g.off) * 4; } const r = this.rest, f = this.armpit.by.get(i), x = r[i * 3] + (f ? f[0] : 0), y = r[i * 3 + 1] + (f ? f[1] : 0), z = r[i * 3 + 2] + (f ? f[2] : 0); let a = 0, b = 0, c = 0, t = 0, l = 0;
+  /** Where the skeleton takes a geometry vertex now, without expression and moving cloth. r, at: other places at rest than those of now, and where in them. */
+  posed(i, o = [0, 0, 0], r = this.rest, at = i) {
+    let I = this.boneIdx, V = this.boneWgt, k = i * 4; if (i >= this.nBody) { const g = this.extras.find(q => i < q.off + q.n); I = g.boneIdx; V = g.boneWgt; k = (i - g.off) * 4; } const f = this.armpit.by.get(i), x = r[at * 3] + (f ? f[0] : 0), y = r[at * 3 + 1] + (f ? f[1] : 0), z = r[at * 3 + 2] + (f ? f[2] : 0); let a = 0, b = 0, c = 0, t = 0, l = 0;
     for (let e = k + 4; k < e; k++) { const w = V[k], m = this.J[I[k]]; if (!w) continue; t += w; if (isLeg(I[k])) l += w; a += w * (m[0] * x + m[4] * y + m[8] * z + m[12]); b += w * (m[1] * x + m[5] * y + m[9] * z + m[13]); c += w * (m[2] * x + m[6] * y + m[10] * z + m[14]); } a /= t; b /= t; c /= t;
     if (l) { const h = l / t * Math.min(1, Math.max(0, (y - .08) / (this.joints[1] - .08))), q = xform(this.sway, [a, b, c]); a += h * (q[0] - a); b += h * (q[1] - b); c += h * (q[2] - c); } o[0] = a; o[1] = b; o[2] = c; return o;
   }
   /** Call once per frame after changing expr / pose / sliders. dt: seconds since the last call. */
   update(dt = 0) {
-    if (this.dirtyShape) this.shape(); this._express(); this.Jlast.set(this.Jflat); this.swayLast.set(this.sway); this._rig(false, dt); this.armpit.update(); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, ...this.bones(), uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };
+    if (this.dirtyShape) this.shape(); this._express(); this.Jlast.set(this.Jflat); this.swayLast.set(this.sway); this._rig(false, dt); this.armpit.update(); this.lay.update(dt); const gl = this.gl; this.flip ^= 1; const h = Math.ceil(this.nGeo / W), vp = [0, 0, W, h], U = { tRest: this.tRest, tIdx: this.tIdx, tWgt: this.tWgt, ...this.bones(), uHand: [this.fingers[0], this.fingers[1], this.curlScale || 0] };
     fullscreen(gl, this.pSkin, this.rtPos[this.flip], U, vp);
     if (this.first) { fullscreen(gl, this.pSkin, this.rtPos[this.flip ^ 1], U, vp); this.prevHead.set(this.head); this.Jlast.set(this.Jflat); this.swayLast.set(this.sway); this.first = false; }
     const c = this.cloth; if (c) { c.update(dt); c.carry(u => fullscreen(gl, this.pCloth, this.rtPos[this.flip], { ...U, ...u }, [0, c.tCarry.y0, W, c.tCarry.rows])); }

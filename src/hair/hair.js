@@ -82,7 +82,7 @@ class Hair {
     for (const k in shapeOf) { const v = shapeOf[k](P); S[k] = JSON.stringify(v) + this.want + (dressed(k, v) ? this.cloth : ''); if (S[k] !== this.keys[k]) { jobs[k] = v; any = true; } } if (any) { const all = Object.values(S).join(); if (this.param !== all) { this.param = all; this.paramAt = now; } } /* wait until nothing has moved for a moment */
     const was = this.busy, slow = was && ['scalp', 'beard'].find(k => was.layers[k]); if (!(was ? slow && S[slow] !== was.keys[slow] : any) || wait || this.hold && !force || !force && this.grownOnce && now - this.paramAt < 90) return; if (was?.shape) this.sentShape = null; /* perhaps never read */
     const job = { id: ++this.jobId, layers: jobs, keys: S, pose: [H.J[5].slice(), H.J[3].slice()] }; const shapeKey = this.want + this.cloth;
-    if (this.sentShape !== shapeKey) { const { ex, eyes } = this.shapeInfo; let garment = null; if (ex.length) { garment = new Float32Array(ex.reduce((s, g) => s + g.n * 3, 0)); let o = 0; for (const g of ex) { garment.set(H.rest.subarray(g.off * 3, (g.off + g.n) * 3), o); o += g.n * 3; } } job.shape = { pos: H.rest.slice(0, H.nBody * 3), garment, key: shapeKey, eyes }; this.sentShape = shapeKey; }
+    if (this.sentShape !== shapeKey) { const { ex, eyes } = this.shapeInfo; let garment = null; if (ex.length) { garment = new Float32Array(ex.reduce((s, g) => s + g.n * 3, 0)); let o = 0; for (const g of ex) { garment.set(g.still || H.rest.subarray(g.off * 3, (g.off + g.n) * 3), o); o += g.n * 3; } } job.shape = { pos: H.rest.slice(0, H.nBody * 3), garment, key: shapeKey, eyes }; this.sentShape = shapeKey; }
     this.busy = job; this._run(job);
   }
   async _run(job) {
