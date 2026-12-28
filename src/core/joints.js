@@ -28,7 +28,8 @@ function shares(x, y, z, what, dress) {
   return [leg, left, 1 - shin, shin * (1 - foot), shin * foot * (1 - toes), shin * foot * toes];
 }
 /** How far from the joint the skin still bends, in metres: far on the outside, which is drawn round it, hardly in the crook, where both sides meet in one fold. q: how far a place lies towards the crook, -1 to 1. */
-const band = (q, wide) => wide + (.016 - wide) * smooth(-.35, .75, q), ELBOW = .06, KNEECAP = .085;
+/* A knee is thicker than an elbow: with a crook as narrow, a dark notch shows at its side, where the fold begins. */
+const band = (q, wide, crook, end) => wide + (crook - wide) * smooth(-.35, end, q), ELBOW = .06, KNEECAP = .085;
 /** Changes joints J and weights W (four each, adding up to `full`) of n vertices at rest in pos. */
 function spread(n, pos, J, W, full, dress) {
   const s = new Float32Array(COUNT), D = [9, 13].map(a => [a, a + 1].map(j => { const d = [0, 1, 2].map(c => at[(j + 1) * 3 + c] - at[j * 3 + c]), l = Math.hypot(...d); return { j: j * 3, d: d.map(x => x / l), l }; })), along = (B, o) => (pos[o] - at[B.j]) * B.d[0] + (pos[o + 1] - at[B.j + 1]) * B.d[1] + (pos[o + 2] - at[B.j + 2]) * B.d[2];
@@ -36,11 +37,11 @@ function spread(n, pos, J, W, full, dress) {
     const o = i * 4; let knee = 0, arm = 0, sum = 0; for (let k = o; k < o + 4; k++) if (W[k]) { sum += W[k]; const j = J[k]; if (j >= FIRST && j < KNEE) knee = 1; if (j === 9 || j === 10 || j === 13 || j === 14) arm = 1; } if (!sum || !(knee && !dress || arm)) continue;
     s.fill(0); for (let k = o; k < o + 4; k++) s[J[k]] += W[k] / sum;
     if (knee && !dress) for (const e of [0, 1]) {
-      const a = FIRST + e * 4, m = s[a] + s[a + 1], y = pos[i * 3 + 1] - AT[1][1]; if (!m || Math.abs(y) > KNEECAP) continue; const x = Math.abs(pos[i * 3]) - AT[1][0], z = pos[i * 3 + 2] - AT[1][2], b = 1 - smooth(0, band(-z / (Math.hypot(x, z) || 1), KNEECAP), Math.abs(y));
+      const a = FIRST + e * 4, m = s[a] + s[a + 1], y = pos[i * 3 + 1] - AT[1][1]; if (!m || Math.abs(y) > KNEECAP) continue; const x = Math.abs(pos[i * 3]) - AT[1][0], z = pos[i * 3 + 2] - AT[1][2], b = 1 - smooth(0, band(-z / (Math.hypot(x, z) || 1), KNEECAP, .06, .9), Math.abs(y));
       s[a] = y > 0 ? m * (1 - b) : 0; s[a + 1] = y > 0 ? 0 : m * (1 - b); s[KNEE + e] = m * b;
     }
     if (arm) for (const e of [0, 1]) {
-      const a = 9 + e * 4, h = ARM + e * EACH, m = s[a] + s[a + 1]; if (!m) continue; const [U, F] = D[e], t = along(F, i * 3), p = [0, 1, 2].map(c => pos[i * 3 + c] - at[F.j + c] - t * F.d[c]), B = band(p[2] / (Math.hypot(...p) || 1), ELBOW); s[a] = s[a + 1] = 0;
+      const a = 9 + e * 4, h = ARM + e * EACH, m = s[a] + s[a + 1]; if (!m) continue; const [U, F] = D[e], t = along(F, i * 3), p = [0, 1, 2].map(c => pos[i * 3 + c] - at[F.j + c] - t * F.d[c]), B = band(p[2] / (Math.hypot(...p) || 1), ELBOW, .016, .75); s[a] = s[a + 1] = 0;
       if (t < 0) { // upper arm: its turn grows from the shoulder to just above the elbow, where the bend begins
         const b = smooth(-B, 0, t), x = clamp((along(U, i * 3) - .03) / (U.l * .75 - .03)) * 2; s[h + 3] = m * b; const r = m * (1 - b); if (x < 1) { s[h + 1] = r * (1 - x); s[h + 2] = r * x; } else { s[h + 2] = r * (2 - x); s[a] = r * (x - 1); }
       } else { const b = smooth(0, B, t), x = clamp((t - ELBOW * .6) / (F.l * .92 - ELBOW * .6)) * 2, r = m * b; s[h + 3] = m - r; if (x < 1) { s[h + 4] = r * (1 - x); s[h + 5] = r * x; } else { s[h + 5] = r * (2 - x); s[a + 1] = r * (x - 1); } }
